@@ -1,0 +1,21 @@
+// Global using directives to disambiguate between WPF and Windows Forms types
+global using Application = System.Windows.Application;
+global using Brush = System.Windows.Media.Brush;
+global using Brushes = System.Windows.Media.Brushes;
+global using Button = System.Windows.Controls.Button;
+global using Color = System.Windows.Media.Color;
+global using Colors = System.Windows.Media.Colors;
+global using Directory = System.IO.Directory;
+global using File = System.IO.File;
+global using FontWeight = System.Windows.FontWeight;
+global using HorizontalAlignment = System.Windows.HorizontalAlignment;
+global using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+global using MessageBox = System.Windows.MessageBox;
+global using MessageBoxButton = System.Windows.MessageBoxButton;
+global using MessageBoxImage = System.Windows.MessageBoxImage;
+global using MessageBoxResult = System.Windows.MessageBoxResult;
+global using Orientation = System.Windows.Controls.Orientation;
+global using Path = System.IO.Path;
+global using UserControl = System.Windows.Controls.UserControl;
+global using VerticalAlignment = System.Windows.VerticalAlignment;
+global using Window = System.Windows.Window;

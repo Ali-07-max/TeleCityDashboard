@@ -1,0 +1,152 @@
+<UserControl x:Class="TeleCity.WPF.Views.QuickEntryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource BackgroundBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,0,20">
+
+            <!-- Page Title -->
+            <TextBlock Text="✏️ Quick Entry" Style="{StaticResource H1Style}"/>
+
+            <!-- Reminder Banner -->
+            <Border Background="#FFF8E1" BorderBrush="#FFC107" BorderThickness="0,0,0,3"
+                    CornerRadius="4" Padding="14,10" Margin="0,0,0,14">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⚠️" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="Don't forget to create a cash report"
+                               FontSize="13" FontWeight="SemiBold" Foreground="#E65100"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Form Card -->
+            <Border Style="{StaticResource CardStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Column 1 -->
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Datum" Style="{StaticResource FormLabelStyle}"/>
+                        <DatePicker SelectedDate="{Binding SelectedDate}"
+                                    FontSize="13" Padding="6,5"/>
+
+                        <TextBlock Text="Demcom +" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding DemcomIncome, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="Demcom -" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding DemcomExpense, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="ATG +" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding AtgIncome, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="ATG -" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding AtgExpense, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+
+                    <!-- Column 2 -->
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Western Union" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding WesternUnion, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="MoneyGram" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding MoneyGram, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="RIA" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding Ria, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="Sonstige" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding Sonstige, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="Telfaz / TV" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding Telfaz, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+
+                    <!-- Column 3 -->
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Ausgaben (allgemein)" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding Ausgaben, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="Schulden (Betrag)" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding Schulden, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="Schuldner &amp; Info" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding SchuldnerInfo, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="False" MaxLength="500"/>
+
+                        <TextBlock Text="EC-Zahlungen" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding EcPayments, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="KAASE (Kassenbestand)" Style="{StaticResource FormLabelStyle}"/>
+                        <TextBox Style="{StaticResource FormTextBoxStyle}"
+                                 Text="{Binding Kaase, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- TOTAL Preview + Status + Save Row -->
+            <Border Style="{StaticResource CardStyle}" Background="#F0F7FF" Margin="0,0,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Total Preview -->
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="TOTAL (Vorschau)" Style="{StaticResource FormLabelStyle}" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding PreviewTotalFormatted}"
+                                   FontSize="24" FontWeight="Bold"
+                                   Foreground="{Binding PreviewTotalCents, Converter={StaticResource CentsToColorConverter}}"/>
+                        
+                        <!-- Difference: KASSE - TOTAL -->
+                        <TextBlock Text="Differenz (Kasse - Total)" Style="{StaticResource FormLabelStyle}" Margin="0,12,0,4"/>
+                        <TextBlock Text="{Binding PreviewDifferenceFormatted}"
+                                   FontSize="20" FontWeight="Bold"
+                                   Foreground="{Binding PreviewDifferenceCents, Converter={StaticResource CentsToColorConverter}}"/>
+                        
+                        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                                   FontSize="12" Margin="0,8,0,0"
+                                   Foreground="{StaticResource AccentBrush}"/>
+                        <Border Background="#FFF3E0" CornerRadius="3" Padding="8,5"
+                                Margin="0,4,0,0"
+                                Visibility="{Binding IsExistingRecord, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="📝 Vorhandener Eintrag wird überschrieben"
+                                       FontSize="11" Foreground="{StaticResource WarningBrush}"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Save Button -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Button Content="{Binding SaveButtonText}"
+                                Style="{StaticResource SaveButtonStyle}"
+                                Width="200" Height="56" FontSize="16"
+                                Command="{Binding SaveCommand}"
+                                IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"/>
+                        <ProgressBar IsIndeterminate="True" Height="4" Margin="0,6,0,0"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

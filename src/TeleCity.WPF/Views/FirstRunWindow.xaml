@@ -1,0 +1,109 @@
+<Window x:Class="TeleCity.WPF.Views.FirstRunWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TeleCity Dashboard – Ersteinrichtung"
+        Height="560" Width="560"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="{StaticResource BackgroundBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="110"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{StaticResource PrimaryBrush}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="🏙️ TeleCity Dashboard" FontSize="20" FontWeight="Bold"
+                           Foreground="White" HorizontalAlignment="Center"/>
+                <TextBlock Text="Ersteinrichtung" FontSize="13" Foreground="#B0C4DE"
+                           HorizontalAlignment="Center" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Content -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,16,24,16">
+
+                <!-- OneDrive notice -->
+                <Border Background="#E3F2FD" BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="0,0,0,3"
+                        CornerRadius="4" Padding="14,12" Margin="0,0,0,14">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="☁️" FontSize="22" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="440">
+                            <Run Text="Bitte melden Sie sich bei Ihrem " FontSize="13"/>
+                            <Run Text="OneDrive-Konto an" FontSize="13" FontWeight="Bold"/>
+                            <Run Text=" und wählen Sie den gemeinsamen Ordner für die Datenbank." FontSize="13"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <!-- Step 1: OneDrive folder -->
+                <TextBlock Text="Schritt 1: OneDrive-Ordner auswählen"
+                           Style="{StaticResource H2Style}"/>
+                <TextBlock Text="Wählen Sie den OneDrive-Ordner, der auf allen PCs synchronisiert wird. Alle Mitarbeiter müssen denselben Ordner verwenden."
+                           TextWrapping="Wrap" FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Style="{StaticResource FormTextBoxStyle}"
+                             Text="{Binding SelectedFolder}" IsReadOnly="True"
+                             Background="#F5F7FA" Margin="0,0,8,0"/>
+                    <Button Grid.Column="1" Content="📁 Durchsuchen"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Command="{Binding BrowseCommand}"/>
+                </Grid>
+
+                <TextBlock Text="{Binding ValidationMessage}" TextWrapping="Wrap"
+                           Margin="0,6,0,0" FontSize="12" Foreground="{StaticResource WarningBrush}"/>
+
+                <!-- Step 2: Owner account -->
+                <TextBlock Text="Schritt 2: Inhaber-Konto anlegen"
+                           Style="{StaticResource H2Style}" Margin="0,20,0,4"/>
+                <TextBlock Text="Legen Sie das erste Inhaber-Konto an. Falls eine Datenbank bereits existiert, wird dieses Konto verwendet."
+                           TextWrapping="Wrap" FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+
+                <TextBlock Text="Benutzername" Style="{StaticResource FormLabelStyle}"/>
+                <TextBox Style="{StaticResource FormTextBoxStyle}"
+                         Text="{Binding OwnerUsername, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <TextBlock Text="Passwort (mind. 6 Zeichen)" Style="{StaticResource FormLabelStyle}"/>
+                <PasswordBox x:Name="PwBox" FontSize="13" Padding="8,6"
+                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"/>
+
+                <TextBlock Text="Passwort bestätigen" Style="{StaticResource FormLabelStyle}"/>
+                <PasswordBox x:Name="PwConfirmBox" FontSize="13" Padding="8,6"
+                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"/>
+
+                <!-- Error -->
+                <Border Background="#FFEBEE" CornerRadius="4" Padding="10,8" Margin="0,10,0,0"
+                        Visibility="{Binding ErrorMessage, Converter={StaticResource NullToVisibilityConverter}}">
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}"
+                               FontSize="12" TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Buttons -->
+                <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                    <Button Content="✅  Einrichtung abschließen"
+                            Style="{StaticResource SaveButtonStyle}"
+                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}"
+                            Click="OnFinishClick"/>
+                    <Button Content="Abbrechen" Margin="10,0,0,0"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="OnCancel"/>
+                </StackPanel>
+
+                <TextBlock Text="Einrichtung läuft…" HorizontalAlignment="Center"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"
+                           FontSize="12"
+                           Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

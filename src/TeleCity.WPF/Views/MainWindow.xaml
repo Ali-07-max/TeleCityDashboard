@@ -1,0 +1,97 @@
+<Window x:Class="TeleCity.WPF.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TeleCity Dashboard"
+        Height="750" Width="1200"
+        MinHeight="600" MinWidth="900"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BackgroundBrush}">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ── Sidebar ────────────────────────────────────────────────────── -->
+        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
+            <DockPanel>
+
+                <!-- App Title -->
+                <Border DockPanel.Dock="Top" Background="{StaticResource PrimaryBrush}" Padding="16,14">
+                    <StackPanel>
+                        <TextBlock Text="🏙️ TeleCity" FontSize="18" FontWeight="Bold"
+                                   Foreground="White"/>
+                        <TextBlock Text="Dashboard" FontSize="11" Foreground="#B0C4DE"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- User info -->
+                <Border DockPanel.Dock="Top" Background="#13294B" Padding="14,10">
+                    <TextBlock x:Name="UserLabel" FontSize="11" Foreground="#90A4AE"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Navigation -->
+                <StackPanel DockPanel.Dock="Top" Margin="6,8,6,0">
+                    <Button Content="📊  Dashboard"
+                            Style="{StaticResource NavButtonStyle}" Tag="Dashboard"
+                            Click="OnNavClick"/>
+                    <Button Content="✏️  Quick Entry"
+                            Style="{StaticResource NavButtonStyle}" Tag="QuickEntry"
+                            Click="OnNavClick"/>
+                    <Button Content="📅  Daily Records"
+                            Style="{StaticResource NavButtonStyle}" Tag="DailyRecords"
+                            Click="OnNavClick"/>
+                    <Button Content="💰  Debts"
+                            Style="{StaticResource NavButtonStyle}" Tag="Debts"
+                            Click="OnNavClick"/>
+                    <Button Content="🏦  Funds"
+                            Style="{StaticResource NavButtonStyle}" Tag="Funds"
+                            Click="OnNavClick"/>
+
+                    <!-- Separator -->
+                    <Border Background="#2A3F5F" Height="1" Margin="8,8,8,8"/>
+
+                    <!-- Owner-only items -->
+                    <Button x:Name="UsersNavBtn" Content="👤  Users"
+                            Style="{StaticResource NavButtonStyle}" Tag="Users"
+                            Click="OnNavClick"/>
+                    <Button x:Name="AuditNavBtn" Content="📋  Audit Log"
+                            Style="{StaticResource NavButtonStyle}" Tag="Audit"
+                            Click="OnNavClick"/>
+                    <Button x:Name="BackupNavBtn" Content="💾  Backup"
+                            Style="{StaticResource NavButtonStyle}" Tag="Backup"
+                            Click="OnNavClick"/>
+                    <Button x:Name="ImportNavBtn" Content="📥  Import"
+                            Style="{StaticResource NavButtonStyle}" Tag="Import"
+                            Click="OnNavClick"/>
+                    <Button x:Name="SettingsNavBtn" Content="⚙️  Settings"
+                            Style="{StaticResource NavButtonStyle}" Tag="Settings"
+                            Click="OnNavClick"/>
+                </StackPanel>
+
+                <!-- Logout at bottom -->
+                <Border DockPanel.Dock="Bottom" Padding="6,8">
+                    <Button Content="🚪  Logout"
+                            Style="{StaticResource NavButtonStyle}"
+                            Foreground="{StaticResource DangerBrush}"
+                            Click="OnLogout"/>
+                </Border>
+
+                <!-- DB corruption warning -->
+                <Border DockPanel.Dock="Bottom" Background="#C62828" Padding="10,8"
+                        x:Name="CorruptionBanner" Visibility="Collapsed">
+                    <TextBlock Text="⚠️ DB Error! Write protection active."
+                               Foreground="White" FontSize="11" TextWrapping="Wrap"/>
+                </Border>
+
+                <Grid/>
+            </DockPanel>
+        </Border>
+
+        <!-- ── Content Area ───────────────────────────────────────────────── -->
+        <ContentControl Grid.Column="1" x:Name="MainContent"
+                        Margin="16" VerticalAlignment="Stretch"/>
+    </Grid>
+</Window>
