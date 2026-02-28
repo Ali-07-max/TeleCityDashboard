@@ -16,6 +16,8 @@ public class TeleCityDbContext : DbContext
     public DbSet<FundTransaction> FundTransactions => Set<FundTransaction>();
     public DbSet<AuditLog>        AuditLogs        => Set<AuditLog>();
     public DbSet<AppSetting>      AppSettings      => Set<AppSetting>();
+    public DbSet<Company>         Companies        => Set<Company>();
+    public DbSet<DailyRecordCompanyBalance> DailyRecordCompanyBalances => Set<DailyRecordCompanyBalance>();
 
     protected override void OnModelCreating(ModelBuilder m)
     {
@@ -123,6 +125,34 @@ public class TeleCityDbContext : DbContext
             e.HasIndex(x => x.Key).IsUnique();
             e.Property(x => x.Key).HasMaxLength(100).IsRequired();
             e.Property(x => x.Value).HasMaxLength(2000).HasDefaultValue(string.Empty);
+        });
+
+        // ── Companies ─────────────────────────────────────────────────────
+        m.Entity<Company>(e =>
+        {
+            e.HasKey(x => x.CompanyId);
+            e.HasIndex(x => x.Name);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Type).HasConversion<string>();
+        });
+
+        // ── DailyRecordCompanyBalances ────────────────────────────────────
+        m.Entity<DailyRecordCompanyBalance>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.HasIndex(x => new { x.DailyRecordId, x.CompanyId });
+            
+            e.HasOne(x => x.DailyRecord)
+             .WithMany(d => d.CompanyBalances)
+             .HasForeignKey(x => x.DailyRecordId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(x => x.Company)
+             .WithMany()
+             .HasForeignKey(x => x.CompanyId)
+             .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

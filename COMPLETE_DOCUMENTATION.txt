@@ -1,0 +1,1239 @@
+================================================================================
+                    TELECITY DASHBOARD - COMPLETE DOCUMENTATION
+================================================================================
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+1. PROJECT OVERVIEW
+2. TECHNOLOGY STACK
+3. PROJECT STRUCTURE
+4. DATABASE STRUCTURE
+5. ENTITIES AND FIELDS
+6. SCREENS AND VIEWS
+7. VIEWMODELS AND FUNCTIONALITY
+8. SERVICES AND BUSINESS LOGIC
+9. BUTTONS AND ACTIONS
+10. FORM FIELDS EXPLAINED
+11. SQL TABLES AND RELATIONSHIPS
+12. CODING RULES AND CONVENTIONS
+13. CONFIGURATION
+14. FILE LOCATIONS
+15. MULTI-PC OPERATION
+16. INSTALLATION
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+TeleCity Dashboard is a Windows desktop application for business management.
+It replaces the existing Excel workflow while keeping Excel as a read-only
+export format. The application is built with .NET 8 WPF using MVVM pattern.
+
+Key Features:
+- Daily financial record keeping (income, expenses, money transfers)
+- Debt management system (Schuldenlogik)
+- Customer funds tracking (FundAccounts)
+- Audit logging for all changes
+- Excel and PDF export
+- Database backup and restore
+- Multi-PC synchronization via OneDrive
+- Application-level file locking for concurrent access
+
+================================================================================
+2. TECHNOLOGY STACK
+================================================================================
+
+| Layer            | Technology                                      |
+|------------------|------------------------------------------------|
+| UI               | WPF (.NET 8), XAML                             |
+| Architecture     | MVVM (CommunityToolkit.Mvvm)                    |
+| Database         | SQLite via Entity Framework Core 8              |
+| Sync             | OneDrive shared folder                         |
+| Locking          | Application-level file lock with heartbeat     |
+| Export           | ClosedXML (Excel), QuestPDF (PDF)               |
+| Import           | ClosedXML (Excel)                              |
+| Logging          | Serilog (rolling daily file)                   |
+| Password         | PBKDF2-SHA256 (600k iterations, random salt)    |
+| Installer        | WiX Toolset v4                                 |
+
+================================================================================
+3. PROJECT STRUCTURE
+================================================================================
+
+TeleCityDashboard/
+├── src/
+│   ├── TeleCity.Domain/           # Entities, Enums (no dependencies)
+│   │   └── Entities/
+│   │       ├── Company.cs
+│   │       ├── DailyRecord.cs     # Core daily financial record
+│   │       ├── Debt.cs            # Debtor, DebtAccount, DebtTransaction
+│   │       ├── FundAndAudit.cs    # FundAccount, FundTransaction, AuditLog
+│   │       └── User.cs
+│   │
+│   ├── TeleCity.Application/      # Interfaces, DTOs
+│   │   └── Interfaces/
+│   │       └── IServices.cs       # All service interfaces
+│   │
+│   ├── TeleCity.Infrastructure/   # EF Core, Services, Export, Backup, Lock
+│   │   ├── Data/
+│   │   │   └── TeleCityDbContext.cs
+│   │   └── Services/
+│   │       └── (Implementation of all services)
+│   │
+│   └── TeleCity.WPF/              # WPF MVVM application
+│       ├── Views/                 # XAML views (screens)
+│       ├── ViewModels/           # MVVM view models
+│       ├── Services/              # WPF-specific services
+│       ├── Converters/            # Value converters for XAML
+│       ├── Themes/                # XAML resource dictionaries
+│       ├── App.xaml               # Application resources
+│       └── appsettings.json       # Configuration
+│
+├── tests/
+│   └── TeleCity.Tests/            # xUnit tests
+│
+├── installer/
+│   ├── Product.wxs                # WiX installer configuration
+│   └── TeleCitySetup.wixproj
+│
+├── Database/
+│   └── Migrations/                # EF Core migrations
+│
+├── DatabaseTables.sql             # Complete SQL schema
+├── CreateFirstUser.sql            # Initial admin user creation
+├── AddDebtTables.sql              # Debt management tables
+├── CleanupDatabase.sql            # Database cleanup script
+└── publish/                       # Published application files
+
+================================================================================
+4. DATABASE STRUCTURE
+================================================================================
+
+The database is stored in SQLite format. All monetary values are stored as
+INTEGER cents to avoid floating-point precision issues.
+
+Database File: telecity.db (located in OneDrive folder)
+
+PRAGMA Settings (applied at startup):
+- foreign_keys = ON (enforce referential integrity)
+- journal_mode = WAL (concurrent reads during writes)
+- busy_timeout = 5000 (wait 5 seconds before returning SQLITE_BUSY)
+- synchronous = NORMAL (balanced safety/performance)
+- wal_autocheckpoint = 1000
+- cache_size = -8000 (8 MB page cache)
+
+================================================================================
+5. ENTITIES AND FIELDS
+================================================================================
+
+5.1 USER ENTITY
+----------------
+Table: Users
+
+Fields:
+- UserId (INTEGER, PRIMARY KEY, AUTOINCREMENT)
+  → Unique identifier for each user
+  
+- Username (TEXT, NOT NULL, UNIQUE)
+  → User's login name (case-sensitive)
+  
+- PasswordHash (TEXT, NOT NULL)
+  → PBKDF2-SHA256 hash with salt (600,000 iterations)
+  
+- Role (INTEGER, NOT NULL, DEFAULT 0)
+  → User role: 0 = Employee (Mitarbeiter), 1 = Owner (Inhaber)
+  
+- IsActive (INTEGER, NOT NULL, DEFAULT 1)
+  → 1 = active, 0 = deactivated
+  
+- CreatedAt (TEXT, NOT NULL, DEFAULT datetime('now'))
+  → Account creation timestamp (UTC)
+
+5.2 DAILY RECORD ENTITY
+------------------------
+Table: DailyRecords
+
+Fields:
+- DailyRecordId (INTEGER, PRIMARY KEY)
+  → Unique identifier for each record
+
+- Date (TEXT, NOT NULL)
+  → Date only (time component is 00:00:00)
+
+INCOME FIELDS (positive values = money coming in):
+- DemcomIncomeCents (INTEGER) → Income from Demcom
+- ATGIncomeCents (INTEGER) → Income from ATG
+- WesternUnionCents (INTEGER) → Western Union transactions (can be negative)
+- MoneyGramCents (INTEGER) → MoneyGram transactions (can be negative)
+- RIACents (INTEGER) → RIA transfers (can be negative)
+- SonstigeCents (INTEGER) → Other income
+- TelfazCents (INTEGER) → Telfaz/TV income
+- EcPaymentsCents (INTEGER) → EC card payments received
+
+EXPENSE FIELDS (positive values = money going out):
+- DemcomExpenseCents (INTEGER) → Expenses paid to Demcom
+- ATGExpenseCents (INTEGER) → Expenses paid to ATG
+- AusgabenCents (INTEGER) → General expenses
+- SchuldenCents (INTEGER) → Debt payments made today
+
+OTHER FIELDS:
+- SchuldnerInfo (TEXT) → Free-form text for debtor information
+- KaaseCents (INTEGER) → Actual cash in register (Kassenbestand)
+- TotalCents (INTEGER) → Computed: See ComputeTotal() below
+- DifferenceCents (INTEGER) → Computed: KaaseCents - TotalCents
+
+COMPUTED FIELDS (not stored directly):
+- TotalCents calculation:
+    TOTAL = (DemcomIncome - DemcomExpense)
+          + (ATGIncome - ATGExpense)
+          + WesternUnion + MoneyGram + RIA
+          + Sonstige + Telfaz
+          - Ausgaben - Schulden
+          + EcPayments
+
+- DifferenceCents = KaaseCents - TotalCents
+  → Positive = cash surplus
+  → Negative = cash shortage
+
+METADATA:
+- Status (INTEGER) → 0 = Active, 1 = Cancelled
+- RevisionGroupId (GUID) → Groups all revisions of a record
+- CreatedBy (INTEGER, FK to Users)
+- CreatedAt (TEXT) → UTC timestamp
+- UpdatedBy (INTEGER, FK to Users, nullable)
+- UpdatedAt (TEXT, nullable)
+
+5.3 DEBTOR ENTITY
+-----------------
+Table: Debtors
+
+Fields:
+- DebtorId (INTEGER, PRIMARY KEY)
+  → Unique identifier for each debtor
+
+- Name (TEXT, NOT NULL)
+  → Debtor's full name
+
+- ContactInfo (TEXT, nullable)
+  → Phone number, address, or other contact info
+
+- IsActive (INTEGER, DEFAULT 1)
+  → 1 = active, 0 = archived
+
+- CreatedBy (INTEGER, FK to Users)
+  → User who created this debtor
+
+- CreatedAt (TEXT) → UTC timestamp
+
+5.4 DEBT ACCOUNT ENTITY
+-----------------------
+Table: DebtAccounts
+
+Fields:
+- DebtAccountId (INTEGER, PRIMARY KEY)
+  → Unique account identifier
+
+- DebtorId (INTEGER, FK to Debtors)
+  → Reference to the debtor (one-to-one)
+
+- CreatedAt (TEXT) → UTC timestamp
+
+BALANCE CALCULATION:
+    Balance = SUM(Issue) - SUM(Repayment) - SUM(PaidBalance) + SUM(Correction)
+
+5.5 DEBT TRANSACTION ENTITY
+---------------------------
+Table: DebtTransactions
+
+Fields:
+- TxId (INTEGER, PRIMARY KEY)
+  → Unique transaction identifier
+
+- DebtorId (INTEGER, FK to Debtors)
+  → Reference to debtor
+
+- DebtAccountId (INTEGER, FK to DebtAccounts)
+  → Reference to account
+
+- Date (TEXT) → Transaction date
+
+- Type (INTEGER)
+  → 0 = Issue (debt created)
+  → 1 = Repayment (debt paid back)
+  → 2 = PaidBalance (marked as fully paid)
+  → 3 = Correction (owner adjustment, can be positive or negative)
+
+- AmountCents (INTEGER)
+  → Absolute value for Issue/Repayment/PaidBalance
+  → Signed value for Correction
+
+- Note (TEXT, nullable)
+  → Optional description
+
+- CreatedBy (INTEGER, FK to Users)
+  → User who created this transaction
+
+- CreatedAt (TEXT) → UTC timestamp
+
+- ReferenceTxId (INTEGER, nullable)
+  → Optional reference to another transaction
+
+5.6 FUND ACCOUNT ENTITY
+-----------------------
+Table: FundAccounts
+
+Fields:
+- FundAccountId (INTEGER, PRIMARY KEY)
+  → Unique account identifier
+
+- PersonName (TEXT, NOT NULL)
+  → Person's name
+
+- ContactInfo (TEXT, nullable)
+  → Contact information
+
+- IsActive (INTEGER, DEFAULT 1)
+  → 1 = active, 0 = archived
+
+- CreatedBy (INTEGER, FK to Users)
+  → User who created this account
+
+- CreatedAt (TEXT) → UTC timestamp
+
+BALANCE CALCULATION:
+    Balance = SUM(Receive) - SUM(Return) + SUM(Correction)
+
+5.7 FUND TRANSACTION ENTITY
+----------------------------
+Table: FundTransactions
+
+Fields:
+- TxId (INTEGER, PRIMARY KEY)
+  → Unique transaction identifier
+
+- FundAccountId (INTEGER, FK to FundAccounts)
+  → Reference to fund account
+
+- Date (TEXT) → Transaction date
+
+- Type (INTEGER)
+  → 0 = Receive (money received)
+  → 1 = Return (money returned)
+  → 2 = Correction (adjustment)
+
+- AmountCents (INTEGER)
+  → Absolute for Receive/Return, signed for Correction
+
+- Note (TEXT, nullable)
+  → Optional description
+
+- CreatedBy (INTEGER, FK to Users)
+  → User who created this transaction
+
+- CreatedAt (TEXT) → UTC timestamp
+
+5.8 AUDIT LOG ENTITY
+---------------------
+Table: AuditLogs
+
+Fields:
+- LogId (INTEGER, PRIMARY KEY)
+  → Unique log identifier
+
+- UserId (INTEGER, FK to Users)
+  → User who performed the action
+
+- Role (TEXT) → User's role at time of action
+
+- DeviceName (TEXT) → Computer name
+
+- ActionType (INTEGER)
+  → 0 = Create, 1 = Update, 2 = Delete, 3 = Login, 4 = Logout, etc.
+
+- EntityType (TEXT) → Type of entity affected (e.g., "DailyRecord", "Debtor")
+
+- EntityId (TEXT, nullable) → ID of affected entity
+
+- AmountCents (INTEGER, nullable) → Monetary amount involved
+
+- BeforeJson (TEXT, nullable) → JSON of state before change
+
+- AfterJson (TEXT, nullable) → JSON of state after change
+
+- CreatedAtUtc (TEXT) → UTC timestamp
+
+- CreatedAtLocal (TEXT) → Local timestamp
+
+5.9 APP SETTINGS ENTITY
+------------------------
+Table: AppSettings
+
+Fields:
+- AppSettingId (INTEGER, PRIMARY KEY)
+  → Unique setting identifier
+
+- Key (TEXT, UNIQUE)
+  → Setting name
+
+- Value (TEXT)
+  → Setting value
+
+5.10 COMPANY ENTITY
+--------------------
+Table: Companies
+
+Fields:
+- CompanyId (INTEGER, PRIMARY KEY)
+  → Unique company identifier
+
+- Name (TEXT)
+  → Internal company name
+
+- DisplayName (TEXT)
+  → Display name for UI
+
+- CompanyType (INTEGER)
+  → 0 = Income, 1 = Expense, 2 = Both
+
+- IsActive (INTEGER)
+  → 1 = active, 0 = hidden
+
+- DisplayOrder (INTEGER)
+  → Order in lists
+
+- CreatedBy (INTEGER, FK to Users)
+
+- CreatedAt (TEXT)
+
+================================================================================
+6. SCREENS AND VIEWS
+================================================================================
+
+6.1 FIRST RUN WIZARD (FirstRunWindow)
+-------------------------------------
+Purpose: Initial setup for first-time users
+Location: Views/FirstRunWindow.xaml
+
+Purpose:
+- Configure OneDrive folder path
+- Create first owner account (admin user)
+- If database already exists with users, skip account creation
+
+Fields:
+- OneDriveFolderPath → Path to synchronized folder
+- Username → Admin username
+- Password → Admin password
+- Confirm Password → Password confirmation
+
+6.2 LOGIN WINDOW (LoginWindow)
+------------------------------
+Purpose: User authentication
+Location: Views/LoginWindow.xaml
+
+Fields:
+- Username → User's login name
+- Password → User's password
+
+Actions:
+- Login button → Authenticates and opens main window
+- Escape key → Exits application
+
+6.3 MAIN WINDOW (MainWindow)
+----------------------------
+Purpose: Application shell with navigation
+Location: Views/MainWindow.xaml
+
+Components:
+- Navigation menu (left sidebar)
+- Content area (center)
+- User info bar (bottom)
+
+Navigation Items:
+- Dashboard (default)
+- Quick Entry
+- Daily Records
+- Debts (Schulden)
+- Funds (Kassen)
+- Audit Log
+- Import
+- Backup
+- Settings
+- Users (Owner only)
+
+6.4 DASHBOARD (DashboardView)
+-----------------------------
+Purpose: Overview of business data
+Location: Views/DashboardView.xaml
+
+Display Sections:
+- Welcome text with username and role
+- Today's total (from Quick Entry)
+- Today's Schulden (debt amount from Quick Entry)
+- Today's Issued Debt (new debts created today)
+- Today's Repaid Debt (debts repaid today)
+- Month total (sum of all records this month)
+- Month record count
+- Total outstanding debts
+- Debtor count
+
+Buttons:
+- Export Excel → Exports current month to Excel
+- Export PDF → Exports current month to PDF
+
+6.5 QUICK ENTRY (QuickEntryView)
+-------------------------------
+Purpose: Quick data entry for daily records
+Location: Views/QuickEntryView.xaml
+
+Fields (Column 1):
+- SelectedDate → Date picker for the record
+- Demcom + → Income from Demcom
+- Demcom - → Expense to Demcom
+- ATG + → Income from ATG
+- ATG - → Expense to ATG
+
+Fields (Column 2):
+- WesternUnion → Western Union transactions
+- MoneyGram → MoneyGram transactions
+- RIA → RIA transfers
+- Sonstige → Other income/expenses
+- Telfaz/TV → Telfaz income
+
+Fields (Column 3):
+- Ausgaben (allgemein) → General expenses
+- Schulden (Betrag) → Debt payment amount
+- Schuldner (auswählen) → Select existing debtor from list
+- Schuldner Info → Free-form text info
+- EC-Zahlungen → EC card payments
+- KAASE (Kassenbestand) → Actual cash in register
+
+Computed Preview:
+- TOTAL (Vorschau) → Live calculation of total
+- Differenz (Kasse - Total) → Difference between cash and total
+
+Buttons:
+- Save → Saves the record (enabled only when Kasse = Total, or with warning)
+- Link to Debts section → Navigate to create new debtor
+
+6.6 DAILY RECORDS (DailyRecordsView)
+-----------------------------------
+Purpose: View and manage historical records
+Location: Views/DailyRecordsView.xaml
+
+Features:
+- Calendar/month view
+- List of records for selected month
+- Record details panel
+- Status indicators (Active/Cancelled)
+
+Buttons:
+- View Details → Opens selected record
+- Cancel Record → Marks record as cancelled (Owner only)
+- Edit → Opens record for editing (if not locked)
+
+6.7 DEBTS (DebtsView)
+---------------------
+Purpose: Complete debt management system
+Location: Views/DebtsView.xaml
+
+Features:
+- List of all debtors
+- Outstanding balance per debtor
+- Transaction history per debtor
+
+Buttons:
+- New Debtor → Create new debtor
+- Issue Debt → Add new debt to debtor
+- Repay → Record debt repayment
+- Mark Paid → Mark as fully paid
+- Correction → Adjust balance (Owner only)
+- History → View transaction history
+
+Fields:
+- Debtor Name → Debtor's name
+- Contact Info → Phone/address
+- Balance → Outstanding amount
+
+6.8 FUNDS (FundsView)
+---------------------
+Purpose: Manage customer funds/accounts
+Location: Views/FundsView.xaml
+
+Features:
+- List of all fund accounts
+- Current balance per account
+- Transaction history
+
+Buttons:
+- New Account → Create new fund account
+- Receive → Record money received
+- Return → Record money returned
+- Correction → Adjust balance (Owner only)
+- History → View transaction history
+
+6.9 AUDIT LOG (AuditView)
+-------------------------
+Purpose: View all system activities
+Location: Views/AuditView.xaml
+
+Features:
+- Filterable log entries
+- User, action type, date filters
+- Before/After state comparison
+
+6.10 IMPORT (ImportView)
+------------------------
+Purpose: Import data from Excel
+Location: Views/ImportView.xaml
+
+Features:
+- Select Excel file
+- Preview data before import
+- Import validation
+
+6.11 BACKUP (BackupView)
+------------------------
+Purpose: Database backup and restore
+Location: Views/BackupView.xaml
+
+Features:
+- Create manual backup
+- List available backups
+- Restore from backup
+- Auto-cleanup of old backups
+
+Buttons:
+- Create Backup → Manual backup
+- Restore → Restore selected backup
+- Delete → Delete old backup
+
+6.12 SETTINGS (SettingsView)
+----------------------------
+Purpose: Application configuration
+Location: Views/SettingsView.xaml
+
+Fields:
+- OneDrive Folder Path → Path to synchronized folder
+- Backup Retention Days → Days to keep backups
+- Lock Timeout → Seconds to wait for database lock
+- Show All Days In Month → Show empty days in calendar
+
+Buttons:
+- Save → Save settings
+
+6.13 USERS (UsersView)
+----------------------
+Purpose: User account management (Owner only)
+Location: Views/UsersView.xaml
+
+Features:
+- List of all users
+- Create new user
+- Edit user (username, role, active status)
+- Reset password
+
+Buttons:
+- New User → Create user
+- Edit → Modify user
+- Deactivate/Activate → Enable/disable user
+
+================================================================================
+7. VIEWMODELS AND FUNCTIONALITY
+================================================================================
+
+7.1 DashboardViewModel
+----------------------
+Responsibilities:
+- Load dashboard statistics
+- Calculate today's totals
+- Calculate month totals
+- Load debt statistics
+- Export to Excel/PDF
+
+Commands:
+- ExportExcelAsync → Exports monthly data to Excel
+- ExportPdfAsync → Exports monthly data to PDF
+
+7.2 QuickEntryViewModel
+-----------------------
+Responsibilities:
+- Form data binding for daily record
+- Real-time total calculation
+- Debt selection from list
+- Record save with validation
+
+Properties:
+- SelectedDate → Current record date
+- DemcomIncome, DemcomExpense → Demcom fields
+- AtgIncome, AtgExpense → ATG fields
+- WesternUnion, MoneyGram, Ria → Money transfers
+- Sonstige, Telfaz → Other income
+- Ausgaben, Schulden → Expenses
+- SchuldnerInfo → Free text
+- EcPayments → EC payments
+- Kaase → Cash in register
+- PreviewTotalFormatted → Live total display
+- PreviewDifferenceFormatted → Difference display
+- StatusMessage → Validation messages
+- IsExistingRecord → Check if editing existing record
+
+Commands:
+- SaveCommand → Save record
+- NavigateToDebtsSectionCommand → Go to Debts view
+
+7.3 DebtsViewModel
+------------------
+Responsibilities:
+- Load all debtors
+- Create/edit debtors
+- Issue debt transactions
+- Record repayments
+- Calculate balances
+
+Commands:
+- CreateDebtorCommand → New debtor
+- IssueDebtCommand → Add debt
+- RepayDebtCommand → Record payment
+- MarkPaidCommand → Mark as paid
+- CorrectionCommand → Owner adjustment
+
+7.4 FundsViewModel
+------------------
+Responsibilities:
+- Load all fund accounts
+- Create/edit accounts
+- Record transactions
+- Calculate balances
+
+7.5 DailyRecordsViewModel
+-------------------------
+Responsibilities:
+- Load records by month
+- View record details
+- Cancel records (Owner only)
+
+7.6 AuditViewModel
+------------------
+Responsibilities:
+- Load audit logs
+- Filter by user, date, action
+- Display before/after states
+
+7.7 UsersViewModel
+-----------------
+Responsibilities:
+- Load all users
+- Create/edit users
+- Manage roles and active status
+
+7.8 SettingsViewModel
+---------------------
+Responsibilities:
+- Load settings
+- Save settings
+- Validate OneDrive path
+
+7.9 BackupViewModel
+-------------------
+Responsibilities:
+- Create backups
+- List available backups
+- Restore backups
+- Delete old backups
+
+7.10 LoginViewModel
+------------------
+Responsibilities:
+- Authenticate user
+- Handle login errors
+- Start session
+
+7.11 FirstRunViewModel
+----------------------
+Responsibilities:
+- Validate OneDrive path
+- Create owner account
+- Initialize database
+
+================================================================================
+8. SERVICES AND BUSINESS LOGIC
+================================================================================
+
+8.1 IDailyRecordService
+-----------------------
+Methods:
+- GetByDateAsync(date) → Get single record by date
+- GetByMonthAsync(year, month) → Get all records for month
+- SaveRecordAsync(record, userId) → Create or update record
+- CancelRecordAsync(recordId, userId) → Cancel record (sets Status=1)
+
+8.2 IDebtService
+-----------------
+Methods:
+- GetAllDebtorsAsync() → List all debtors
+- CreateDebtorAsync(name, contact, userId) → New debtor
+- GetOrCreateDebtorAsync(name, contact, userId) → Get or create
+- UpdateDebtorAsync(id, name, contact, userId) → Update debtor
+- IssueDebtAsync(debtorId, date, amount, note, userId) → Add debt
+- RepayDebtAsync(debtorId, date, amount, note, userId) → Record payment
+- MarkPaidAsync(debtorId, date, note, userId) → Mark fully paid
+- AddCorrectionAsync(debtorId, date, amount, note, userId) → Owner adjust
+- GetOutstandingBalanceAsync(debtorId) → Current balance
+- GetTransactionHistoryAsync(debtorId) → Transaction list
+- GetTotalIssuedForDateAsync(date) → Total new debts for date
+- GetTotalRepaidForDateAsync(date) → Total repayments for date
+
+8.3 IFundService
+-----------------
+Methods:
+- GetAllAccountsAsync() → List all fund accounts
+- CreateAccountAsync(name, contact, userId) → New account
+- AddTransactionAsync(accountId, date, type, amount, note, userId) → Add tx
+- GetCurrentBalanceAsync(accountId) → Current balance
+- GetTransactionHistoryAsync(accountId) → Transaction list
+
+8.4 IUserService
+----------------
+Methods:
+- AuthenticateAsync(username, password) → Verify credentials
+- CreateUserAsync(username, password, role, createdBy) → New user
+- UpdateUserAsync(id, username, password, isActive, updatedBy) → Update user
+- GetAllUsersAsync() → List all users
+- AnyUserExistsAsync() → Check if any users exist
+
+8.5 IAuditService
+-----------------
+Methods:
+- LogAsync(userId, role, action, entity, entityId, amount, before, after)
+  → Create audit log entry
+- GetLogsAsync(from, to, username, actionType, maxRows) → Query logs
+
+8.6 IExcelExportService
+-----------------------
+Methods:
+- ExportMonthlyAsync(year, month, folder) → Export to Excel file
+  Returns: Path to created Excel file
+
+8.7 IPdfExportService
+---------------------
+Methods:
+- ExportMonthlyAsync(year, month, folder) → Export to PDF file
+  Returns: Path to created PDF file
+
+8.8 IBackupService
+------------------
+Methods:
+- CreateBackupAsync(dbPath, folder) → Create zip backup
+- GetAvailableBackupsAsync(folder) → List backups
+- RestoreBackupAsync(backupPath, dbPath) → Restore from backup
+- CleanOldBackupsAsync(folder, days) → Delete old backups
+
+8.9 ILockService
+----------------
+Methods:
+- AcquireWriteLockAsync(ct) → Get exclusive write lock
+  Returns: IDisposable handle (dispose to release)
+- IsLocked → Check if lock is held
+
+8.10 ISettingsService
+---------------------
+Properties:
+- OneDriveFolderPath → Configured folder path
+- BackupRetentionDays → Days to keep backups
+- LockTimeoutSeconds → Lock wait timeout
+- ShowAllDaysInMonth → Show empty days option
+
+Methods:
+- Save(path, retention, lockTimeout, showAllDays) → Save settings
+
+8.11 ICompanyService
+--------------------
+Methods:
+- GetAllCompaniesAsync() → List all companies
+- GetActiveCompaniesAsync() → List active companies
+- CreateCompanyAsync(...) → New company
+- UpdateCompanyAsync(...) → Update company
+- DeleteCompanyAsync(...) → Delete company
+- MoveCompanyUpAsync(...) → Reorder up
+- MoveCompanyDownAsync(...) → Reorder down
+
+================================================================================
+9. BUTTONS AND ACTIONS
+================================================================================
+
+9.1 DASHBOARD
+-------------
+- "Export Excel" button:
+  → Exports current month's data to Excel file
+  → File saved to: OneDrive/Exports/YYYY/MM/TeleCity_YYYY-MM.xlsx
+  → Requires OneDrive folder to be configured
+
+- "Export PDF" button:
+  → Exports current month's data to PDF file
+  → File saved to: OneDrive/Exports/YYYY/MM/TeleCity_YYYY-MM.pdf
+  → Requires OneDrive folder to be configured
+
+9.2 QUICK ENTRY
+--------------
+- "Save" button:
+  → Saves the daily record
+  → If Kasse = Total: Saves normally
+  → If Kasse ≠ Total: Shows warning but allows save
+  → After save: Auto-navigates to Dashboard
+  → If existing record: Overwrites (creates new revision)
+
+- "Neuen Schuldner anlegen" link:
+  → Navigates to Debts section
+  → Allows creating new debtor
+
+9.3 DAILY RECORDS
+-----------------
+- "View Details" button:
+  → Opens selected record in detail view
+  → Shows all fields and computed values
+
+- "Cancel Record" button (Owner only):
+  → Sets record Status to Cancelled
+  → Creates audit log entry
+  → Cannot be undone
+
+9.4 DEBTS
+---------
+- "New Debtor" button:
+  → Opens form to create new debtor
+  → Requires: Name (required), Contact (optional)
+
+- "Issue Debt" button:
+  → Creates new debt transaction (Type = Issue)
+  → Adds to debtor's balance
+
+- "Repay" button:
+  → Creates repayment transaction (Type = Repayment)
+  → Reduces debtor's balance
+
+- "Mark Paid" button:
+  → Creates paid transaction (Type = PaidBalance)
+  → Sets balance to zero
+
+- "Correction" button (Owner only):
+  → Creates correction transaction (Type = Correction)
+  → Can be positive or negative
+  → For manual adjustments
+
+9.5 FUNDS
+---------
+- "New Account" button:
+  → Creates new fund account
+  → Requires: PersonName (required), Contact (optional)
+
+- "Receive" button:
+  → Records incoming money (Type = Receive)
+
+- "Return" button:
+  → Records outgoing money (Type = Return)
+
+- "Correction" button (Owner only):
+  → Manual balance adjustment
+
+9.6 BACKUP
+----------
+- "Create Backup" button:
+  → Creates timestamped zip backup
+  → Saved to: OneDrive/Backups/YYYY-MM-DD_HH-mm-ss/
+
+- "Restore" button:
+  → Restores database from selected backup
+  → WARNING: Overwrites current database
+
+- "Delete" button:
+  → Deletes selected backup file
+
+9.7 SETTINGS
+------------
+- "Save" button:
+  → Saves configuration to AppSettings table
+  → Updates appsettings.json file
+
+9.8 USERS (Owner only)
+---------------------
+- "New User" button:
+  → Creates new user account
+  → Requires: Username, Password, Role
+
+- "Edit" button:
+  → Modifies user properties
+  → Cannot edit own Owner account
+
+- "Deactivate/Activate" button:
+  → Toggles user's IsActive status
+  → Cannot deactivate self
+
+================================================================================
+10. FORM FIELDS EXPLAINED
+================================================================================
+
+10.1 QUICK ENTRY FIELDS
+-----------------------
+
+Date (Datum):
+→ The date for this record
+→ Defaults to today's date
+→ Can be changed to enter backdated records
+
+Demcom + (Income):
+→ Money received from Demcom services
+→ Enter as positive number (e.g., 150.00)
+
+Demcom - (Expense):
+→ Money paid to Demcom
+→ Enter as positive number (e.g., 50.00)
+
+ATG + / ATG -:
+→ Similar to Demcom, for ATG services
+
+WesternUnion:
+→ Western Union transfer amount
+→ Can be positive (incoming) or negative (outgoing)
+→ Enter with minus sign for outgoing: -100.00
+
+MoneyGram:
+→ MoneyGram transfer amount
+→ Can be positive or negative
+
+RIA:
+→ RIA transfer amount
+→ Can be positive or negative
+
+Sonstige (Other):
+→ Any other income/expenses not covered above
+
+Telfaz/TV:
+→ Income from Telfaz or TV services
+
+Ausgaben (allgemein):
+→ General business expenses
+→ Enter as positive number
+
+Schulden (Betrag):
+→ Debt payments made today
+→ When you pay a debtor, enter amount here
+→ This is a quick debt payment from Quick Entry
+→ For full debt management, use Debts section
+
+Schuldner (auswählen):
+→ Dropdown to select existing debtor
+→ Shows name and current balance
+
+Schuldner Info:
+→ Free-form text for additional debtor information
+→ Not stored in debt system, just a note field
+
+EC-Zahlungen:
+→ Payments received via EC card
+→ Enter as positive number
+
+KAASE (Kassenbestand):
+→ Actual cash count in the register
+→ NOT included in Total calculation
+→ Used to check if cash matches expected total
+
+10.2 DEBT FIELDS
+----------------
+
+Debtor Name:
+→ Full name of the debtor
+→ Must be unique
+
+Contact Info:
+→ Phone number, address, or other contact
+→ Optional but recommended
+
+Balance:
+→ Outstanding debt amount
+→ Calculated automatically from transactions
+
+10.3 FUND FIELDS
+----------------
+
+Person Name:
+→ Name of the person/company
+
+Contact Info:
+→ Contact information
+
+Current Balance:
+→ Calculated from all transactions
+
+================================================================================
+11. SQL TABLES AND RELATIONSHIPS
+================================================================================
+
+USERS (1) ──────< (N) DailyRecords
+  │                    │
+  │                    └─ CreatedBy, UpdatedBy
+  │
+  ├────< (N) Debtors (CreatedBy)
+  │
+  ├────< (N) DebtTransactions (CreatedBy)
+  │
+  ├────< (N) FundAccounts (CreatedBy)
+  │
+  ├────< (N) FundTransactions (CreatedBy)
+  │
+  └────< (N) AuditLogs (UserId)
+
+DEBTORS (1) ────< (1) DebtAccounts
+  │
+  └────< (N) DebtTransactions
+
+DEBTACCOUNTS (1) ─< (N) DebtTransactions
+
+FUNDACCOUNTS (1) ─< (N) FundTransactions
+
+DAILYRECORDS:
+- RevisionGroupId groups all versions of same record
+- Status: 0 = Active, 1 = Cancelled
+
+================================================================================
+12. CODING RULES AND CONVENTIONS
+================================================================================
+
+12.1 NAMING CONVENTIONS
+-----------------------
+- Classes: PascalCase (e.g., DailyRecord, DebtService)
+- Methods: PascalCase (e.g., GetByDateAsync, SaveRecordAsync)
+- Properties: PascalCase (e.g., DailyRecordId, TotalCents)
+- Private fields: _camelCase (e.g., _recordService, _session)
+- Constants: PascalCase (e.g., DefaultLockTimeout)
+- Interfaces: I prefix (e.g., IDailyRecordService)
+
+12.2 DATABASE CONVENTIONS
+-------------------------
+- All monetary values stored as INTEGER cents
+- Timestamps stored as TEXT ISO 8601
+- Foreign keys enforced with ON DELETE RESTRICT/CASCADE
+- Use WAL journal mode for concurrent access
+
+12.3 MVVM CONVENTIONS
+---------------------
+- Views: XAML files in Views/ folder
+- ViewModels: C# classes in ViewModels/ folder
+- Use CommunityToolkit.Mvvm for [ObservableProperty] and [RelayCommand]
+- Implement IAsyncLoadable for async loading
+- Use converters for XAML data formatting
+
+12.4 ERROR HANDLING
+------------------
+- Use try-catch in service methods
+- Log errors with Serilog
+- Return user-friendly error messages
+- Never expose internal details to users
+
+12.5 SECURITY
+-------------
+- Passwords: PBKDF2-SHA256 with random salt (600k iterations)
+- Never store plain-text passwords
+- Validate user input on both client and server
+- Use parameterized queries (EF Core does this automatically)
+
+================================================================================
+13. CONFIGURATION
+================================================================================
+
+Location: appsettings.json (in installation folder)
+
+{
+  "TeleCity": {
+    "OneDriveFolderPath": "",        // Set by First-Run wizard
+    "BackupRetentionDays": 30,        // Days to keep backups
+    "LockTimeoutSeconds": 15,          // Wait time for database lock
+    "StaleLockTimeoutSeconds": 30,    // Lock considered stale after this
+    "ShowAllDaysInMonth": false,      // Show empty days in calendar
+    "Language": "de"                  // UI language (German)
+  },
+  "Serilog": {
+    "MinimumLevel": {
+      "Default": "Information",        // Log level
+      "Override": {
+        "Microsoft": "Warning",
+        "Microsoft.EntityFrameworkCore": "Warning"
+      }
+    }
+  }
+}
+
+================================================================================
+14. FILE LOCATIONS
+================================================================================
+
+Database:
+  [OneDriveFolderPath]\telecity.db
+
+Backups:
+  [OneDriveFolderPath]\Backups\YYYY-MM-DD_HH-mm-ss\
+
+Excel Exports:
+  [OneDriveFolderPath]\Exports\YYYY\MM\TeleCity_YYYY-MM.xlsx
+
+PDF Exports:
+  [OneDriveFolderPath]\Exports\YYYY\MM\TeleCity_YYYY-MM.pdf
+
+Application Logs:
+  %AppData%\TeleCityDashboard\logs\telecity-YYYY-MM-DD.log
+
+Write Lock File:
+  [OneDriveFolderPath]\telecity_write.lock
+
+================================================================================
+15. MULTI-PC OPERATION
+================================================================================
+
+How it works:
+1. All PCs use the same OneDrive folder
+2. Database file (telecity.db) is synced via OneDrive
+3. Application-level lock prevents concurrent writes
+4. First PC to acquire lock can write; others wait
+
+Setup Steps:
+1. Install MSI on each PC
+2. Run First-Run wizard on first PC
+3. On subsequent PCs, run wizard but select existing OneDrive path
+4. If database already has users, wizard skips account creation
+
+Lock Mechanism:
+- Lock file: telecity_write.lock
+- Contains: PC name, process ID, timestamp, heartbeat
+- Stale timeout: 30 seconds (if heartbeat stops, lock is released)
+- Regular timeout: 15 seconds to wait for lock
+
+Conflict Resolution:
+- Only one user can edit at a time
+- Others see "Database is locked" message
+- Auto-refresh when lock is released
+
+================================================================================
+16. INSTALLATION
+================================================================================
+
+Requirements:
+- Windows 10/11 (x64)
+- .NET 8 Desktop Runtime (x64) - installed automatically
+- OneDrive for Business or Personal
+
+Installation Steps:
+1. Run TeleCityDashboardSetup.msi
+2. Follow the wizard
+3. Launch application
+4. Complete First-Run wizard:
+   - Select OneDrive folder
+   - Create owner account
+5. Install on other PCs with same OneDrive folder
+
+Uninstallation:
+- Use Windows Settings > Apps > TeleCity Dashboard
+- Or run MSI with /uninstall flag
+
+================================================================================
+END OF DOCUMENTATION
+================================================================================

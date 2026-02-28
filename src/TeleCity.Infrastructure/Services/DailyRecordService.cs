@@ -35,25 +35,56 @@ public class DailyRecordService : IDailyRecordService
         _backupFolder = backupFolder;
     }
 
-    public async Task<DailyRecord?> GetByDateAsync(DateTime date)
+    public async Task<DailyRecord?> GetByDateAsync(DateTime date, bool asNoTracking = true)
     {
         var d = date.Date;
-        return await _ctx.DailyRecords
-            .AsNoTracking()
+        var query = _ctx.DailyRecords
+            .Include(r => r.CompanyBalances)
+            .ThenInclude(cb => cb.Company)
             .Where(r => r.Date == d && r.Status == RecordStatus.Active)
-            .OrderByDescending(r => r.CreatedAt)
-            .FirstOrDefaultAsync();
+            .OrderByDescending(r => r.CreatedAt);
+        
+        if (asNoTracking)
+            return await query.AsNoTracking().FirstOrDefaultAsync();
+        
+        return await query.FirstOrDefaultAsync();
     }
 
     public async Task<List<DailyRecord>> GetByMonthAsync(int year, int month)
     {
         var start = new DateTime(year, month, 1);
         var end   = start.AddMonths(1);
-        return await _ctx.DailyRecords
+        
+        _logger.LogInformation("GetByMonthAsync: Loading records for {Year}-{Month}", year, month);
+        
+        var records = await _ctx.DailyRecords
+            .Include(r => r.CompanyBalances)
+            .ThenInclude(cb => cb.Company)
             .AsNoTracking()
             .Where(r => r.Date >= start && r.Date < end && r.Status == RecordStatus.Active)
             .OrderBy(r => r.Date)
             .ToListAsync();
+            
+        _logger.LogInformation("GetByMonthAsync: Loaded {Count} records", records.Count);
+        
+        // Log company balances for each record
+        foreach (var record in records)
+        {
+            var balanceCount = record.CompanyBalances?.Count ?? 0;
+            _logger.LogDebug("Record {Date}: {BalanceCount} company balances", 
+                record.Date.ToString("yyyy-MM-dd"), balanceCount);
+            
+            if (record.CompanyBalances != null)
+            {
+                foreach (var balance in record.CompanyBalances)
+                {
+                    _logger.LogDebug("  Company {CompanyId}: Income={Income}, Expense={Expense}", 
+                        balance.CompanyId, balance.IncomeCents, balance.ExpenseCents);
+                }
+            }
+        }
+        
+        return records;
     }
 
     public async Task<DailyRecord> SaveRecordAsync(DailyRecord record, int userId)
@@ -62,7 +93,11 @@ public class DailyRecordService : IDailyRecordService
         using var writeLock = await _lock.AcquireWriteLockAsync();
         await _backup.CreateBackupAsync(_dbPath, _backupFolder);
 
-        var existing = await GetByDateAsync(record.Date);
+        // Get existing record WITH tracking since we need to update it
+        var existing = await _ctx.DailyRecords
+            .Include(r => r.CompanyBalances)
+            .FirstOrDefaultAsync(r => r.Date == record.Date && r.Status == RecordStatus.Active);
+
         var before   = existing != null ? SnapshotRecord(existing) : null;
 
         await using (var tx = await _ctx.Database.BeginTransactionAsync())
@@ -81,8 +116,12 @@ public class DailyRecordService : IDailyRecordService
                     existing.Status    = RecordStatus.Corrected;
                     existing.UpdatedBy = userId;
                     existing.UpdatedAt = DateTime.UtcNow;
+                    
+                    // Remove existing company balances (they belong to the old record)
+                    _ctx.DailyRecordCompanyBalances.RemoveRange(existing.CompanyBalances);
+                    existing.CompanyBalances.Clear();
+                    
                     _ctx.DailyRecords.Update(existing);
-
                     record.RevisionGroupId = existing.RevisionGroupId;
                 }
                 else
@@ -90,8 +129,67 @@ public class DailyRecordService : IDailyRecordService
                     record.RevisionGroupId = Guid.NewGuid();
                 }
 
+                // Create new company balances with fresh entities (no tracking)
+                var newBalances = new List<DailyRecordCompanyBalance>();
+                if (record.CompanyBalances?.Count > 0)
+                {
+                    // First, check if we have any companies in the database at all
+                    var totalCompanies = await _ctx.Companies.CountAsync();
+                    _logger.LogInformation("Total companies in database: {Count}", totalCompanies);
+                    
+                    _logger.LogInformation("Processing {Count} company balances", record.CompanyBalances.Count);
+                    
+                    foreach (var balance in record.CompanyBalances)
+                    {
+                        _logger.LogDebug("Creating balance for CompanyId={CompanyId}, Income={Income}, Expense={Expense}", 
+                            balance.CompanyId, balance.IncomeCents, balance.ExpenseCents);
+                        
+                        // Load the Company entity to satisfy the required navigation property
+                        var company = await _ctx.Companies.FindAsync(balance.CompanyId);
+                        if (company == null)
+                        {
+                            _logger.LogError("Company with ID {CompanyId} not found!", balance.CompanyId);
+                            throw new InvalidOperationException($"Company with ID {balance.CompanyId} not found");
+                        }
+                        
+                        _logger.LogDebug("Found company: {CompanyName}", company.Name);
+                        
+                        newBalances.Add(new DailyRecordCompanyBalance
+                        {
+                            CompanyId = balance.CompanyId,
+                            IncomeCents = balance.IncomeCents,
+                            ExpenseCents = balance.ExpenseCents,
+                            Company = company  // Set the navigation property
+                        });
+                    }
+                }
+                record.CompanyBalances = newBalances;
+                
+                _logger.LogInformation("Created {Count} new company balance entities", newBalances.Count);
+
+                _logger.LogInformation("Adding DailyRecord to context (cascading balances) and saving...");
+                
+                // Set the DailyRecordId on all balances before saving
+                foreach (var balance in newBalances)
+                {
+                    balance.DailyRecordId = record.DailyRecordId;
+                }
+                
+                // Add the record - EF Core will cascade insert the balances
                 _ctx.DailyRecords.Add(record);
-                await _ctx.SaveChangesAsync();
+                
+                try
+                {
+                    await _ctx.SaveChangesAsync();
+                    _logger.LogInformation("DailyRecord saved successfully with {Count} company balances. New Record ID: {Id}", 
+                        newBalances.Count, record.DailyRecordId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "ERROR: Failed to save DailyRecord with company balances. Inner: {Inner}", ex.InnerException?.Message);
+                    throw;
+                }
+                
                 await tx.CommitAsync();
 
                 var action = existing == null ? AuditActionType.CreateRecord : AuditActionType.UpdateRecord;
@@ -104,7 +202,16 @@ public class DailyRecordService : IDailyRecordService
             catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                _logger.LogError(ex, "Failed to save DailyRecord for {Date}", record.Date.Date);
+                _logger.LogError(ex, "Failed to save DailyRecord for {Date}. Inner Exception: {InnerException}", 
+                    record.Date.Date, ex.InnerException?.Message ?? "None");
+                
+                // Log additional details for debugging
+                if (ex.InnerException != null)
+                {
+                    _logger.LogError("Inner Exception Type: {Type}, Message: {Message}", 
+                        ex.InnerException.GetType().Name, ex.InnerException.Message);
+                }
+                
                 throw;
             }
         }
@@ -158,3 +265,6 @@ public class DailyRecordService : IDailyRecordService
         Status = r.Status.ToString()
     };
 }
+
+
+

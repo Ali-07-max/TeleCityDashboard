@@ -32,6 +32,9 @@ public class DailyRecord
     /// <summary>Groups all revisions of a record together.</summary>
     public Guid RevisionGroupId { get; set; } = Guid.NewGuid();
 
+    /// <summary>Dynamic company balances (for future extensibility).</summary>
+    public List<DailyRecordCompanyBalance> CompanyBalances { get; set; } = new();
+
     public int CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public int? UpdatedBy { get; set; }

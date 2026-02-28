@@ -93,6 +93,19 @@ public partial class MainWindow : Window
         if (vm is IAsyncLoadable loadable)
             _ = loadable.LoadAsync();
 
+        // Wire up navigation actions for specific view models
+        if (vm is QuickEntryViewModel quickVm)
+        {
+            quickVm.NavigateToDebts = () =>
+            {
+                // Use the existing MainWindow instance, not a new one
+                if (App.MainWindowInstance != null)
+                {
+                    App.MainWindowInstance.NavigateToPage("Debts");
+                }
+            };
+        }
+
         return view;
     }
 

@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.IO;
+using TeleCity.Domain.Entities;
+using TeleCity.Domain.Enums;
 
 namespace TeleCity.Infrastructure.Data;
 
@@ -98,6 +100,42 @@ public class DatabaseInitializer
         await ctx.Database.ExecuteSqlRawAsync("PRAGMA cache_size=-8000;");  // 8MB cache
 
         _logger.LogInformation("Database initialised — WAL mode active.");
+
+        // Seed default companies if none exist
+        await SeedDefaultCompaniesAsync(scope.ServiceProvider);
+    }
+
+    private async Task SeedDefaultCompaniesAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var ctx = scope.ServiceProvider.GetRequiredService<TeleCityDbContext>();
+
+        // Check if companies already exist
+        if (await ctx.Companies.AnyAsync())
+        {
+            _logger.LogInformation("Companies already seeded, skipping.");
+            return;
+        }
+
+        _logger.LogInformation("Seeding default companies…");
+
+        var defaultCompanies = new List<Company>
+        {
+            new() { Name = "Demcom", DisplayName = "Demcom +", Type = CompanyType.IncomeOnly, DisplayOrder = 1, IsActive = true },
+            new() { Name = "Demcom", DisplayName = "Demcom -", Type = CompanyType.ExpenseOnly, DisplayOrder = 2, IsActive = true },
+            new() { Name = "ATG", DisplayName = "ATG +", Type = CompanyType.IncomeOnly, DisplayOrder = 3, IsActive = true },
+            new() { Name = "ATG", DisplayName = "ATG -", Type = CompanyType.ExpenseOnly, DisplayOrder = 4, IsActive = true },
+            new() { Name = "WesternUnion", DisplayName = "Western Union", Type = CompanyType.Both, DisplayOrder = 5, IsActive = true },
+            new() { Name = "MoneyGram", DisplayName = "MoneyGram", Type = CompanyType.Both, DisplayOrder = 6, IsActive = true },
+            new() { Name = "RIA", DisplayName = "RIA", Type = CompanyType.Both, DisplayOrder = 7, IsActive = true },
+            new() { Name = "Sonstige", DisplayName = "Sonstige", Type = CompanyType.Other, DisplayOrder = 8, IsActive = true },
+            new() { Name = "Telfaz", DisplayName = "Telfaz / TV", Type = CompanyType.Other, DisplayOrder = 9, IsActive = true },
+        };
+
+        ctx.Companies.AddRange(defaultCompanies);
+        await ctx.SaveChangesAsync();
+
+        _logger.LogInformation("Seeded {Count} default companies.", defaultCompanies.Count);
     }
 
     /// <summary>Runs PRAGMA integrity_check. Returns (true, "ok") if database is healthy.</summary>

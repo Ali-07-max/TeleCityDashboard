@@ -7,7 +7,7 @@ namespace TeleCity.Application.Interfaces;
 
 public interface IDailyRecordService
 {
-    Task<DailyRecord?> GetByDateAsync(DateTime date);
+    Task<DailyRecord?> GetByDateAsync(DateTime date, bool asNoTracking = true);
     Task<List<DailyRecord>> GetByMonthAsync(int year, int month);
     Task<DailyRecord> SaveRecordAsync(DailyRecord record, int userId);
     Task<DailyRecord> CancelRecordAsync(int recordId, int userId);
@@ -19,6 +19,8 @@ public interface IDebtService
 {
     Task<List<Debtor>> GetAllDebtorsAsync();
     Task<Debtor> CreateDebtorAsync(string name, string? contactInfo, int userId);
+    Task<Debtor> GetOrCreateDebtorAsync(string name, string? contactInfo, int userId);
+    Task<Debtor> UpdateDebtorAsync(int debtorId, string name, string? contactInfo, int userId);
     Task<DebtTransaction> IssueDebtAsync(int debtorId, DateTime date, long amountCents, string? note, int userId);
     Task<DebtTransaction> RepayDebtAsync(int debtorId, DateTime date, long amountCents, string? note, int userId);
     Task<DebtTransaction> MarkPaidAsync(int debtorId, DateTime date, string? note, int userId);
@@ -119,4 +121,17 @@ public interface ISettingsService
     int LockTimeoutSeconds { get; }
     bool ShowAllDaysInMonth { get; }
     void Save(string oneDrivePath, int retentionDays, int lockTimeout, bool showAllDays);
+}
+
+// ─── Company Management ──────────────────────────────────────────────────────
+
+public interface ICompanyService
+{
+    Task<List<Company>> GetAllCompaniesAsync();
+    Task<List<Company>> GetActiveCompaniesAsync();
+    Task<Company> CreateCompanyAsync(string name, string displayName, CompanyType type, int displayOrder, int userId);
+    Task<Company> UpdateCompanyAsync(int companyId, string name, string displayName, CompanyType type, bool isActive, int displayOrder, int userId);
+    Task DeleteCompanyAsync(int companyId, int userId);
+    Task MoveCompanyUpAsync(int companyId, int userId);
+    Task MoveCompanyDownAsync(int companyId, int userId);
 }

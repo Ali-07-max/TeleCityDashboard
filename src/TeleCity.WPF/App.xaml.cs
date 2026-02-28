@@ -249,8 +249,12 @@ public partial class App : System.Windows.Application
             sp.GetRequiredService<IAuditService>(),
             sp.GetRequiredService<ILogger<FundService>>(),
             dbPath, backupFolder));
-        services.AddScoped<IExcelExportService, ExcelExportService>();
+        services.AddScoped<IExcelExportService>(sp => new ExcelExportService(
+            sp.GetRequiredService<IDailyRecordService>(),
+            sp.GetRequiredService<ICompanyService>(),
+            sp.GetRequiredService<ILogger<ExcelExportService>>()));
         services.AddScoped<IPdfExportService,   PdfExportService>();
+        services.AddScoped<ICompanyService,    CompanyService>();
 
         // Session
         services.AddSingleton(App.Session);
@@ -263,8 +267,17 @@ public partial class App : System.Windows.Application
             sp.GetRequiredService<IExcelExportService>(),
             sp.GetRequiredService<IPdfExportService>(),
             sp.GetRequiredService<SessionContext>()));
-        services.AddTransient<QuickEntryViewModel>();
-        services.AddTransient<DailyRecordsViewModel>();
+        services.AddTransient<QuickEntryViewModel>(sp => new QuickEntryViewModel(
+            sp.GetRequiredService<IDailyRecordService>(),
+            sp.GetRequiredService<IDebtService>(),
+            sp.GetRequiredService<ICompanyService>(),
+            sp.GetRequiredService<SessionContext>()));
+        services.AddTransient<DailyRecordsViewModel>(sp => new DailyRecordsViewModel(
+            sp.GetRequiredService<IDailyRecordService>(),
+            sp.GetRequiredService<IExcelExportService>(),
+            sp.GetRequiredService<IPdfExportService>(),
+            sp.GetRequiredService<ICompanyService>(),
+            sp.GetRequiredService<SessionContext>()));
         services.AddTransient<DebtsViewModel>();
         services.AddTransient<FundsViewModel>();
         services.AddTransient<UsersViewModel>();

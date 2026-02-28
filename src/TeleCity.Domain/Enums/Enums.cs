@@ -49,5 +49,6 @@ public enum AuditActionType
     UserCreated = 16,
     UserUpdated = 17,
     SettingsChanged = 18,
-    CreateDebtor = 19
+    CreateDebtor = 19,
+    UpdateDebtor = 20
 }

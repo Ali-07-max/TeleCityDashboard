@@ -24,6 +24,11 @@ public partial class DebtsViewModel : ObservableObject, IAsyncLoadable
     [ObservableProperty] private string _newDebtorName    = string.Empty;
     [ObservableProperty] private string _newDebtorContact = string.Empty;
 
+    // Edit Debtor form
+    [ObservableProperty] private bool _showEditDebtorForm;
+    [ObservableProperty] private string _editDebtorName = string.Empty;
+    [ObservableProperty] private string _editDebtorContact = string.Empty;
+
     // Transaction form
     [ObservableProperty] private string   _txAmount = "0";
     [ObservableProperty] private string   _txNote   = string.Empty;
@@ -54,8 +59,11 @@ public partial class DebtsViewModel : ObservableObject, IAsyncLoadable
         finally { IsBusy = false; }
     }
 
-    partial void OnSelectedDebtorChanged(DebtorItem? value) =>
+    partial void OnSelectedDebtorChanged(DebtorItem? value)
+    {
+        ShowEditDebtorForm = false;
         _ = LoadHistoryAsync(value);
+    }
 
     private async Task LoadHistoryAsync(DebtorItem? item)
     {
@@ -85,6 +93,54 @@ public partial class DebtsViewModel : ObservableObject, IAsyncLoadable
             await LoadDebtorsAsync();
             StatusMessage = "✅ Schuldner angelegt.";
         }
+        catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    // Edit Debtor functionality
+    [RelayCommand]
+    private void ToggleEditDebtorForm()
+    {
+        if (SelectedDebtor == null) return;
+        
+        if (!ShowEditDebtorForm)
+        {
+            // Load current values into edit form
+            EditDebtorName = SelectedDebtor.Name;
+            EditDebtorContact = SelectedDebtor.ContactInfo;
+        }
+        ShowEditDebtorForm = !ShowEditDebtorForm;
+    }
+
+    [RelayCommand]
+    private async Task UpdateDebtorAsync()
+    {
+        if (SelectedDebtor == null) return;
+        
+        if (string.IsNullOrWhiteSpace(EditDebtorName))
+        {
+            StatusMessage = "Name ist erforderlich."; return;
+        }
+
+        if (!CanEdit) { StatusMessage = "❌ Schreibzugriff gesperrt."; return; }
+
+        IsBusy = true;
+        try
+        {
+            await _debtService.UpdateDebtorAsync(
+                SelectedDebtor.DebtorId,
+                EditDebtorName,
+                EditDebtorContact,
+                _session.CurrentUserId);
+
+            ShowEditDebtorForm = false;
+            await LoadDebtorsAsync();
+            
+            // Refresh selected debtor
+            SelectedDebtor = Debtors.FirstOrDefault(d => d.DebtorId == SelectedDebtor.DebtorId);
+            StatusMessage = "✅ Schuldner aktualisiert.";
+        }
+        catch (TimeoutException) { StatusMessage = "❌ DB-Sperre. Bitte kurz warten."; }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
         finally { IsBusy = false; }
     }
@@ -172,6 +228,7 @@ public class DebtorItem
     public string ContactInfo { get; }
     public long   BalanceCents{ get; }
     public string Balance     { get; }
+    public string DisplayName => $"{Name} ({Balance})";
 
     public DebtorItem(Debtor d)
     {

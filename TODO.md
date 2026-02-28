@@ -1,31 +1,47 @@
-# TODO - Show Debt Activity on Dashboard
+# TODO - Daily Records Company Cards Implementation
 
-## Task
-Add debt activity (issued and repaid) to the dashboard so users can see today's debt transactions.
+## Phase 1: Debug Logging & Validation ✅
+- [x] 1.1 Add logging in DailyRecordsViewModel.LoadRecordsAsync()
+- [x] 1.2 Add logging in DailyRecordService.GetByMonthAsync()
 
-## Steps
+## Phase 2: Fix Data Loading Issues ✅
+- [x] 2.1 Ensure CompanyBalances are initialized in DailyRecord entity (defensive null handling)
+- [x] 2.2 Fix DailyRecordRow to handle null CompanyBalances properly
 
-- [x] 1. Add methods to IDebtService interface for getting today's debt activity
-- [x] 2. Implement the methods in DebtService
-- [x] 3. Add properties to DashboardViewModel for today's debt issued and repaid
-- [x] 4. Update DashboardView.xaml to display new debt activity cards
-- [x] 5. Build and verify
+## Phase 3: Add Company Cards to Daily Records UI ✅
+- [x] 3.1 Add Cards/Accordion for each company in DailyRecordsView.xaml
+- [x] 3.2 Add company summary section
+- [x] 3.3 Update DailyRecordsView.xaml.cs for card generation
 
-## Changes Made
+## Phase 4: Verify Excel Export ✅
+- [x] 4.1 Verify Excel export includes company data (already implemented correctly)
+- [x] 4.2 Add company summary sheet if needed
 
-### 1. IDebtService (IServices.cs)
-- Added: `GetTotalRepaidForDateAsync(DateTime date)`
+## Phase 5: Additional Features ✅
+- [x] 5.1 Add company-specific totals in ViewModel (CompanyTotalItem)
+- [x] 5.2 Company totals computation logic added
 
-### 2. DebtService
-- Implemented: `GetTotalRepaidForDateAsync`
+## Summary of Changes Made:
 
-### 3. DashboardViewModel
-- Added: `TodayIssuedDebt` property
-- Added: `TodayRepaidDebt` property
-- Added: `LoadTodayDebtActivityAsync()` method
-- Updated: `RefreshAllAsync` to call `LoadTodayDebtActivityAsync`
+### 1. DailyRecordService.cs
+- Added debug logging in GetByMonthAsync to trace company balances
 
-### 4. DashboardView.xaml
-- Added: Card for "Debt Issued Today" (red color)
-- Added: Card for "Repaid Today" (green color)
-- Restructured: Split cards into two rows for better layout
+### 2. DailyRecordsViewModel.cs
+- Added debug logging in LoadRecordsAsync
+- Fixed DailyRecordRow to handle null CompanyBalances properly
+- Added CompanyTotalItem class for monthly company summaries
+- Added ComputeCompanyTotals method to calculate company-wise totals
+
+### 3. DailyRecordsView.xaml
+- Added Company Cards Summary section showing all active companies
+- Fixed grid row indices (added row for company cards)
+
+### 4. DailyRecordsView.xaml.cs
+- Added debug logging for column generation
+- Improved dynamic column generation for company data
+
+## Next Steps:
+1. Build the project to verify changes compile correctly
+2. Run the application and test with sample data
+3. Verify company cards display correctly in Daily Records view
+4. Verify Excel export includes company columns

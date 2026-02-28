@@ -10,6 +10,8 @@
     <conv:NullToBoolConverter               x:Key="NullToBoolConverter"/>
     <conv:InverseBoolConverter              x:Key="InverseBoolConverter"/>
     <conv:CentsToEuroConverter              x:Key="CentsToEuroConverter"/>
+    <conv:CountToVisibilityConverter        x:Key="CountToVisibilityConverter"/>
+    <conv:CentsToStringConverter            x:Key="CentsToStringConverter"/>
 
     <!-- ── Color Palette ────────────────────────────────────────────────── -->
     <SolidColorBrush x:Key="PrimaryBrush"         Color="#1A4B8C"/>
@@ -117,6 +119,13 @@
     <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonBaseStyle}">
         <Setter Property="Background"  Value="#607D8B"/>
         <Setter Property="Foreground"  Value="White"/>
+    </Style>
+
+    <Style x:Key="LinkButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonBaseStyle}">
+        <Setter Property="Background"  Value="Transparent"/>
+        <Setter Property="Foreground"  Value="{StaticResource PrimaryBrush}"/>
+        <Setter Property="Padding"     Value="0,4"/>
+        <Setter Property="FontSize"    Value="12"/>
     </Style>
 
     <!-- ── Card ─────────────────────────────────────────────────────────── -->

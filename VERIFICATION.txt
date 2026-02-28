@@ -1,0 +1,94 @@
+================================================================================
+TELECITY DASHBOARD - CHANGES VERIFICATION GUIDE
+================================================================================
+
+This file contains instructions to verify the three major issues that were fixed:
+
+================================================================================
+ISSUE 1: DIFFERENCE CALCULATION (CASH - TOTAL)
+================================================================================
+
+WHAT WAS CHANGED:
+- Added DifferenceCents property to DailyRecord entity
+- Added ComputeDifference() method that calculates: Difference = KaaseCents - TotalCents
+- Updated QuickEntryView to show live preview of difference
+- Updated DailyRecordsView with Difference column in table
+- Updated monthly summary to show total difference
+
+HOW TO VERIFY:
+1. Open Quick Entry
+2. Enter values for different fields and set a value in "KAASE (Kassenbestand)"
+3. Observe "Differenz (Kasse - Total)" showing live calculation
+4. Save the record
+5. Go to Daily Records - verify "Differenz" column shows the calculated value
+6. Check monthly summary shows "Monatssumme Differenz"
+
+================================================================================
+ISSUE 2: DATABASE ARCHITECTURE (MULTI-PC SYNC)
+================================================================================
+
+WHAT WAS CHANGED:
+- Modified DatabaseInitializer to check if database file exists BEFORE creating
+- If file doesn't exist, shows error message and does NOT create new database
+- All PCs now use the same database file from OneDrive
+
+HOW TO VERIFY:
+1. Ensure you have telecity.db in your OneDrive folder
+2. Start application - it should connect to existing database
+3. To test error handling:
+   - Temporarily rename/delete telecity.db
+   - Start application
+   - You should see error: "Datenbankdatei nicht gefunden..."
+   - Application should NOT create a new database
+
+================================================================================
+ISSUE 3: DEBT MANAGEMENT IMPROVEMENTS
+================================================================================
+
+WHAT WAS CHANGED:
+- Already had individual debtor management in Debts section
+- Added Total Debts display on Dashboard showing total amount and debtor count
+
+HOW TO VERIFY:
+1. Go to Dashboard - observe "Total Debts" card showing total debts
+2. Click "Debts" to access debt management
+3. Create new debtor with "➕ Neuen Schuldner anlegen"
+4. Issue debt with "📤 Schuld ausstellen"
+5. Record repayment with "📥 Rückzahlung"
+6. View transaction history for each debtor
+
+================================================================================
+DATABASE MIGRATION
+================================================================================
+
+After deploying, you need to add the new column to existing databases:
+
+1. Open terminal in src/TeleCity.Infrastructure
+2. Run: dotnet ef migrations add AddDifferenceCents
+3. Run: dotnet ef database update
+
+Or the application will handle this automatically on first run.
+
+================================================================================
+TESTING CHECKLIST
+================================================================================
+
+[ ] Quick Entry: Difference shows correctly in preview
+[ ] Quick Entry: Record saves with difference calculated
+[ ] Daily Records: Difference column displays correctly
+[ ] Daily Records: Monthly difference sum is correct
+[ ] Database: Application refuses to start without existing database
+[ ] Database: Error message shown when database missing
+[ ] Debts: Dashboard shows total debts
+[ ] Debts: Can create individual debtors
+[ ] Debts: Can issue debt to a debtor
+[ ] Debts: Can record repayments
+
+================================================================================
+LOG LOCATION
+================================================================================
+
+Application logs are stored in:
+%APPDATA%\TeleCityDashboard\logs\
+
+================================================================================

@@ -95,3 +95,48 @@ public class CentsToEuroConverter : IValueConverter
     public object ConvertBack(object value, Type _, object __, CultureInfo ___) =>
         throw new NotImplementedException();
 }
+
+/// <summary>int count → Visibility (Visible if > 0, Collapsed if 0)</summary>
+[ValueConversion(typeof(int), typeof(Visibility))]
+public class CountToVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type _, object __, CultureInfo ___) =>
+        value is int count && count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public object ConvertBack(object value, Type _, object __, CultureInfo ___) =>
+        throw new NotImplementedException();
+}
+
+/// <summary>long cents ↔ string for dynamic input fields (no € symbol, just number)</summary>
+[ValueConversion(typeof(long), typeof(string))]
+public class CentsToStringConverter : IValueConverter
+{
+    private static readonly CultureInfo De = new("de-DE");
+
+    public object Convert(object value, Type _, object __, CultureInfo ___)
+    {
+        if (value is long cents)
+        {
+            var v = cents / 100m;
+            return v == 0 ? "0" : v.ToString("N2", De).Replace(",00", "");
+        }
+        return "0";
+    }
+
+    public object ConvertBack(object value, Type _, object __, CultureInfo ___)
+    {
+        if (value is string str && !string.IsNullOrWhiteSpace(str))
+        {
+            try
+            {
+                // Handle German number format
+                var normalized = str.Trim().Replace(",", ".");
+                if (decimal.TryParse(normalized, NumberStyles.Any, CultureInfo.InvariantCulture, out var dec))
+                {
+                    return (long)Math.Round(dec * 100);
+                }
+            }
+            catch { }
+        }
+        return 0L;
+    }
+}

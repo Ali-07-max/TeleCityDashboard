@@ -32,7 +32,28 @@ public class DebtService : IDebtService
             .OrderBy(d => d.Name)
             .ToListAsync();
 
-    public async Task<Debtor> CreateDebtorAsync(string name, string? contactInfo, int userId)
+    public async Task<Debtor> GetOrCreateDebtorAsync(string name, string? contactInfo, int userId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        var normalizedName = name.Trim().ToLowerInvariant();
+        
+        // Try to find existing debtor by name (case-insensitive)
+        var existingDebtor = await _ctx.Debtors
+            .Include(d => d.Account)
+            .ThenInclude(a => a!.Transactions)
+            .FirstOrDefaultAsync(d => d.Name.ToLower() == normalizedName);
+
+        if (existingDebtor != null)
+        {
+            return existingDebtor;
+        }
+
+        // Create new debtor if not found
+        return await CreateDebtorAsync(name, contactInfo, userId);
+    }
+
+public async Task<Debtor> CreateDebtorAsync(string name, string? contactInfo, int userId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -63,6 +84,42 @@ public class DebtService : IDebtService
                 await _audit.LogAsync(userId, string.Empty, AuditActionType.CreateDebtor, nameof(Debtor),
                     debtor.DebtorId.ToString());
                 return debtor;
+            }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+    }
+
+    public async Task<Debtor> UpdateDebtorAsync(int debtorId, string name, string? contactInfo, int userId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        using var writeLock = await _lock.AcquireWriteLockAsync();
+        await _backup.CreateBackupAsync(_dbPath, _backupFolder);
+
+        await using (var tx = await _ctx.Database.BeginTransactionAsync())
+        {
+            try
+            {
+                var debtor = await _ctx.Debtors.FindAsync(debtorId)
+                    ?? throw new InvalidOperationException($"Schuldner mit ID {debtorId} nicht gefunden.");
+
+                var oldName = debtor.Name;
+                var oldContactInfo = debtor.ContactInfo;
+
+                debtor.Name = name.Trim();
+                debtor.ContactInfo = contactInfo?.Trim();
+
+                await _ctx.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(userId, string.Empty, AuditActionType.UpdateDebtor, nameof(Debtor),
+                    debtor.DebtorId.ToString(), null, new { oldName, oldContactInfo }, new { debtor.Name, debtor.ContactInfo });
+
+                // Return updated debtor with account
+                return await _ctx.Debtors
+                    .Include(d => d.Account)
+                    .ThenInclude(a => a!.Transactions)
+                    .FirstAsync(d => d.DebtorId == debtorId);
             }
             catch { await tx.RollbackAsync(); throw; }
         }
@@ -126,8 +183,19 @@ public class DebtService : IDebtService
         if (amountCents == 0 && type != DebtTransactionType.Correction)
             throw new ArgumentException("Betrag darf nicht null sein.");
 
-        var account = await _ctx.DebtAccounts.FirstOrDefaultAsync(a => a.DebtorId == debtorId)
-            ?? throw new InvalidOperationException($"Konto für Schuldner {debtorId} nicht gefunden.");
+        var account = await _ctx.DebtAccounts.FirstOrDefaultAsync(a => a.DebtorId == debtorId);
+        
+        // If account doesn't exist, create one
+        if (account == null)
+        {
+            account = new DebtAccount 
+            { 
+                DebtorId = debtorId, 
+                CreatedAt = DateTime.UtcNow 
+            };
+            _ctx.DebtAccounts.Add(account);
+            await _ctx.SaveChangesAsync();
+        }
 
         using var writeLock = await _lock.AcquireWriteLockAsync();
         await _backup.CreateBackupAsync(_dbPath, _backupFolder);

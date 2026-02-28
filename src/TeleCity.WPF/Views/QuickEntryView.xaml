@@ -19,6 +19,42 @@
                 </StackPanel>
             </Border>
 
+            <!-- Dynamic Company Inputs Section -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14"
+                    Visibility="{Binding CompanyInputs.Count, Converter={StaticResource CountToVisibilityConverter}}">
+                <StackPanel>
+                    <TextBlock Text="🏢 Firmen (dynamisch)" Style="{StaticResource H2Style}" Margin="0,0,0,12"/>
+                    <ItemsControl ItemsSource="{Binding CompanyInputs}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#F5F5F5" CornerRadius="6" Padding="12" Margin="0,0,12,8" MinWidth="180">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,8"/>
+                                        <!-- Income Field -->
+                                        <StackPanel Visibility="{Binding ShowIncome, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock Text="{Binding IncomeLabel}" FontSize="11" Foreground="Gray"/>
+                                            <TextBox Style="{StaticResource FormTextBoxStyle}" Width="150" Margin="0,2,0,0"
+                                                     Text="{Binding IncomeCents, Converter={StaticResource CentsToStringConverter}, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </StackPanel>
+                                        <!-- Expense Field -->
+                                        <StackPanel Visibility="{Binding ShowExpense, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,8,0,0">
+                                            <TextBlock Text="{Binding ExpenseLabel}" FontSize="11" Foreground="Gray"/>
+                                            <TextBox Style="{StaticResource FormTextBoxStyle}" Width="150" Margin="0,2,0,0"
+                                                     Text="{Binding ExpenseCents, Converter={StaticResource CentsToStringConverter}, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- Form Card -->
             <Border Style="{StaticResource CardStyle}">
                 <Grid>
@@ -86,7 +122,25 @@
                         <TextBox Style="{StaticResource FormTextBoxStyle}"
                                  Text="{Binding Schulden, UpdateSourceTrigger=PropertyChanged}"/>
 
-                        <TextBlock Text="Schuldner &amp; Info" Style="{StaticResource FormLabelStyle}"/>
+                        <!-- Debtor Selection - Select only, creation is in Debts section -->
+                        <TextBlock Text="Schuldner (auswählen)" Style="{StaticResource FormLabelStyle}"/>
+                        <ComboBox ItemsSource="{Binding Debtors}"
+                                  SelectedItem="{Binding SelectedDebtor}"
+                                  DisplayMemberPath="DisplayName"
+                                  FontSize="13" Padding="6,5" Margin="0,0,0,4"/>
+
+                        <!-- Debtor Balance Info -->
+                        <TextBlock Text="{Binding DebtorBalanceInfo}"
+                                   FontSize="11" Foreground="{StaticResource AccentBrush}"
+                                   Margin="0,4,0,0"/>
+
+                        <!-- Link to Debts section for creating new debtor -->
+                        <Button Content="➕  Neuen Schuldner anlegen"
+                                Style="{StaticResource LinkButtonStyle}"
+                                Command="{Binding NavigateToDebtsSectionCommand}"
+                                Margin="0,8,0,0" HorizontalAlignment="Left"/>
+
+                        <TextBlock Text="Schuldner &amp; Info (nur Info)" Style="{StaticResource FormLabelStyle}" Margin="0,16,0,0"/>
                         <TextBox Style="{StaticResource FormTextBoxStyle}"
                                  Text="{Binding SchuldnerInfo, UpdateSourceTrigger=PropertyChanged}"
                                  AcceptsReturn="False" MaxLength="500"/>

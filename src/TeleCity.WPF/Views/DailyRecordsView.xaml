@@ -6,6 +6,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -50,8 +51,36 @@
             </StackPanel>
         </Border>
 
+        <!-- Company Cards Summary -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0" Margin="0,0,0,12"
+                Visibility="{Binding ActiveCompanies.Count, Converter={StaticResource CountToVisibilityConverter}}">
+            <StackPanel>
+                <TextBlock Text="🏢 Firmen-Übersicht" Style="{StaticResource H2Style}" Margin="12,12,12,8"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding ActiveCompanies}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#F5F5F5" CornerRadius="8" Padding="16,12" Margin="0,0,12,12" MinWidth="160">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" FontSize="13" 
+                                                   Foreground="{StaticResource PrimaryBrush}"/>
+                                        <TextBlock Text="{Binding Type}" FontSize="10" Foreground="Gray" Margin="0,2,0,8"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
         <!-- Records Table -->
-        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0">
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="0">
             <DataGrid ItemsSource="{Binding Records}"
                       AutoGenerateColumns="False"
                       IsReadOnly="True"
@@ -111,7 +140,7 @@
         </Border>
 
         <!-- Summary row -->
-        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Background="#E3F2FD" Margin="0,8,0,0">
+        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Background="#E3F2FD" Margin="0,8,0,0">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Monatssumme TOTAL: " FontSize="14" FontWeight="Bold"
                            Foreground="{StaticResource PrimaryBrush}"/>

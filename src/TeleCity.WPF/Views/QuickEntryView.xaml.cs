@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Extensions.DependencyInjection;
 using TeleCity.WPF.ViewModels;
 
 namespace TeleCity.WPF.Views;
@@ -33,8 +32,8 @@ public partial class QuickEntryView : UserControl
 
     private void NavigateToPage(string page)
     {
-        // Use App.Services to get the MainWindow directly
-        var mainWindow = App.Services.GetRequiredService<MainWindow>();
-        mainWindow.NavigateToPage(page);
+        // Use the stored MainWindow instance instead of resolving from DI
+        // (resolving from DI creates a new transient instance, not the visible window)
+        App.MainWindowInstance?.NavigateToPage(page);
     }
 }
