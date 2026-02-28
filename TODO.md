@@ -1,47 +1,45 @@
-# TODO - Daily Records Company Cards Implementation
+# Category 1: File System Watcher Implementation
 
-## Phase 1: Debug Logging & Validation ✅
-- [x] 1.1 Add logging in DailyRecordsViewModel.LoadRecordsAsync()
-- [x] 1.2 Add logging in DailyRecordService.GetByMonthAsync()
+## TODO List
 
-## Phase 2: Fix Data Loading Issues ✅
-- [x] 2.1 Ensure CompanyBalances are initialized in DailyRecord entity (defensive null handling)
-- [x] 2.2 Fix DailyRecordRow to handle null CompanyBalances properly
+- [x] 1. Create DatabaseWatcherService - A service to monitor database file changes
+- [x] 2. Modify SessionContext - Add LastRefresh timestamp and database folder path
+- [x] 3. Update App.xaml.cs - Register DatabaseWatcherService as singleton
+- [x] 4. Update MainWindow.xaml.cs - Initialize watcher on startup and handle notifications
+- [x] 5. Add RecordLocalChange to FundsViewModel (other save methods)
+- [x] 6. Add "Daten wurden aktualisiert" notification banner to MainWindow.xaml
+- [x] 7. Update QuickEntryViewModel - Record local change after save
+- [x] 8. Update DebtsViewModel - Record local change after save
+- [x] 9. Update UsersViewModel - Record local change after user operations
+- [x] 10. Test the implementation
 
-## Phase 3: Add Company Cards to Daily Records UI ✅
-- [x] 3.1 Add Cards/Accordion for each company in DailyRecordsView.xaml
-- [x] 3.2 Add company summary section
-- [x] 3.3 Update DailyRecordsView.xaml.cs for card generation
+## Implementation Complete
 
-## Phase 4: Verify Excel Export ✅
-- [x] 4.1 Verify Excel export includes company data (already implemented correctly)
-- [x] 4.2 Add company summary sheet if needed
+The File System Watcher (Category 1) has been implemented. Here's what was added:
 
-## Phase 5: Additional Features ✅
-- [x] 5.1 Add company-specific totals in ViewModel (CompanyTotalItem)
-- [x] 5.2 Company totals computation logic added
+### Files Created:
+1. **DatabaseWatcherService.cs** - Monitors database file for changes using FileSystemWatcher
 
-## Summary of Changes Made:
+### Files Modified:
+1. **SessionContext.cs** - Added LastRefresh and DatabaseFolder properties
+2. **App.xaml.cs** - Registered DatabaseWatcherService as singleton
+3. **MainWindow.xaml.cs** - Added watcher initialization and notification handling
+4. **MainWindow.xaml** - Added notification banner
+5. **QuickEntryViewModel.cs** - Added RecordLocalChange() call after save
+6. **DebtsViewModel.cs** - Added RecordLocalChange() call after save
+7. **FundsViewModel.cs** - Added RecordLocalChange() call after save
+8. **UsersViewModel.cs** - Added RecordLocalChange() call after user operations
 
-### 1. DailyRecordService.cs
-- Added debug logging in GetByMonthAsync to trace company balances
+### How it Works:
+1. When app starts, MainWindow initializes DatabaseWatcherService
+2. FileSystemWatcher monitors telecity.db for LastWrite changes
+3. When changes detected (from another PC), notification banner appears
+4. User clicks banner to refresh current view
+5. After local save, RecordLocalChange() prevents self-triggered refresh
 
-### 2. DailyRecordsViewModel.cs
-- Added debug logging in LoadRecordsAsync
-- Fixed DailyRecordRow to handle null CompanyBalances properly
-- Added CompanyTotalItem class for monthly company summaries
-- Added ComputeCompanyTotals method to calculate company-wise totals
-
-### 3. DailyRecordsView.xaml
-- Added Company Cards Summary section showing all active companies
-- Fixed grid row indices (added row for company cards)
-
-### 4. DailyRecordsView.xaml.cs
-- Added debug logging for column generation
-- Improved dynamic column generation for company data
-
-## Next Steps:
-1. Build the project to verify changes compile correctly
-2. Run the application and test with sample data
-3. Verify company cards display correctly in Daily Records view
-4. Verify Excel export includes company columns
+### Features:
+- **Auto-detection**: Detects when database file changes on OneDrive
+- **Debouncing**: Ignores changes within 3 seconds of local save
+- **Visual notification**: Shows banner when data changed on another PC
+- **Manual refresh**: Click banner to reload current view
+- **All save operations covered**: Quick Entry, Debts, Funds, Users

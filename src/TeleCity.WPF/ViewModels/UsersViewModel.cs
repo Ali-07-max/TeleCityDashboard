@@ -64,6 +64,9 @@ public partial class UsersViewModel : ObservableObject, IAsyncLoadable
             NewPasswordInput  = string.Empty;
             await LoadUsersAsync();
             StatusMessage = $"✅ Benutzer '{user.Username}' angelegt.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
         finally { IsBusy = false; }
@@ -86,6 +89,9 @@ public partial class UsersViewModel : ObservableObject, IAsyncLoadable
                 AuditActionType.UserUpdated, "User", user.UserId.ToString());
             await LoadUsersAsync();
             StatusMessage = $"✅ Benutzer '{user.Username}' {(!user.IsActive ? "aktiviert" : "deaktiviert")}.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
         finally { IsBusy = false; }
@@ -104,6 +110,9 @@ public partial class UsersViewModel : ObservableObject, IAsyncLoadable
                 new { Action = "PasswordReset", UserId = user.UserId });
             NewPasswordInput = string.Empty;
             StatusMessage = $"✅ Passwort für '{user.Username}' geändert.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
         finally { IsBusy = false; }

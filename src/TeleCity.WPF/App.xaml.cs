@@ -259,6 +259,9 @@ public partial class App : System.Windows.Application
         // Session
         services.AddSingleton(App.Session);
 
+        // Database watcher for multi-PC synchronization
+        services.AddSingleton<DatabaseWatcherService>();
+
         // ViewModels (transient — new instance per navigation)
         services.AddTransient<LoginViewModel>();
         services.AddTransient<DashboardViewModel>(sp => new DashboardViewModel(

@@ -1,0 +1,634 @@
+================================================================================
+        MULTI-PC OPERATION SUGGESTIONS: "Save from one PC while viewing on another"
+================================================================================
+
+================================================================================
+PROBLEM STATEMENT
+================================================================================
+
+Current Situation:
+- PC A is viewing Daily Records / Dashboard / Debts screen
+- PC B is editing and saving data (Quick Entry, Debts, Funds, etc.)
+- PC A doesn't know data has changed
+- PC A sees stale data until manually refreshed
+- No notification or real-time synchronization between PCs
+
+Goal:
+- When PC B saves data, PC A should either:
+  a) Automatically see updated data (real-time sync)
+  b) Be notified that data has changed
+  c) At minimum, be prevented from making conflicting edits
+
+================================================================================
+CURRENT IMPLEMENTATION ANALYSIS
+================================================================================
+
+What's Already Working:
+-----------------------
+1. SQLite WAL Mode - Allows concurrent reads while writing
+2. File-based Write Lock - Prevents simultaneous writes
+3. View Refresh on Navigation - Data reloads when navigating to a view
+4. Automatic Backup - Creates backup before each save
+
+Current Gaps:
+-------------
+1. No Change Notification - Viewer doesn't know data changed
+2. No Auto-Refresh - Must manually navigate away and back
+3. No Conflict Detection - Viewer could overwrite changes
+4. OneDrive Sync Delay - No control over sync timing
+
+================================================================================
+SOLUTION CATEGORIES
+================================================================================
+
+CATEGORY 1: FILE SYSTEM WATCHER (Simple, Recommended First)
+============================================================
+
+Description:
+Monitor the database file for changes using FileSystemWatcher.
+When changes detected, refresh the view automatically.
+
+Implementation:
+```
+csharp
+// In each ViewModel or base class
+private FileSystemWatcher? _watcher;
+
+public void StartWatching()
+{
+    var dbPath = Path.Combine(OneDriveFolder, "telecity.db");
+    _watcher = new FileSystemWatcher
+    {
+        Path = Path.GetDirectoryName(dbPath),
+        Filter = "telecity.db",
+        NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size
+    };
+    _watcher.Changed += OnDatabaseChanged;
+    _watcher.EnableRaisingEvents = true;
+}
+
+private void OnDatabaseChanged(object sender, FileSystemEventArgs e)
+{
+    // Trigger refresh on UI thread
+    Application.Current.Dispatcher.InvokeAsync(async () =>
+    {
+        await RefreshDataAsync();
+    });
+}
+```
+
+Pros:
+- Simple to implement
+- No server required
+- Works with existing OneDrive setup
+
+Cons:
+- Depends on file system events (may miss some changes)
+- Noisy - triggers on every write including own writes
+- OneDrive may delay file system events
+
+Recommendation: IMPLEMENT THIS FIRST - Quick win with minimal complexity
+
+--------------------------------------------------------------------------------
+
+CATEGORY 2: DATABASE CHANGE VERSION TRACKING (Medium Complexity)
+================================================================
+
+Description:
+Add a version/timestamp table that tracks last modification time.
+Viewer periodically checks if version changed since last load.
+
+Implementation:
+
+1. Add VersionTracking table:
+```sql
+CREATE TABLE IF NOT EXISTS DbVersion (
+    Key TEXT PRIMARY KEY,
+    LastModifiedUtc TEXT NOT NULL
+);
+```
+
+2. Update version on every write:
+```
+csharp
+// In each service after save
+await ctx.Database.ExecuteSqlRawAsync(@"
+    INSERT OR REPLACE INTO DbVersion (Key, LastModifiedUtc) 
+    VALUES ('global', datetime('now'))
+");
+```
+
+3. Check version in ViewModel:
+```
+csharp
+public async Task<bool> HasDataChangedAsync()
+{
+    var lastLocal = _lastLoadedVersion;
+    var current = await _dbService.GetVersionAsync();
+    return current > lastLocal;
+}
+
+// Poll every 10 seconds
+private async Task PollForChangesAsync()
+{
+    while (_isActive)
+    {
+        await Task.Delay(10000);
+        if (await HasDataChangedAsync())
+        {
+            await RefreshDataAsync();
+            ShowNotification("Daten wurden auf einem anderen PC aktualisiert.");
+        }
+    }
+}
+```
+
+Pros:
+- More reliable than file watcher
+- Can track which table changed
+- Works across OneDrive delays
+
+Cons:
+- Requires polling (slight overhead)
+- Need to track local version per view
+
+Recommendation: IMPLEMENT SECOND - Better reliability
+
+--------------------------------------------------------------------------------
+
+CATEGORY 3: CROSS-PC NOTIFICATION SYSTEM (Complex, Most Complete)
+==================================================================
+
+Description:
+Use a lightweight signaling mechanism to notify other PCs of changes.
+Multiple implementation options:
+
+OPTION A: File-based Signal (simplest)
+--------------------------------------
+- PC B creates a signal file when saving: "changes_available.signal"
+- PC A watches for signal file and responds
+- Signal file contains: what changed (table name), when, who
+
+Signal file format (JSON):
+```
+json
+{
+    "timestamp": "2024-01-15T10:30:00Z",
+    "changedBy": "PC-NAME",
+    "changes": ["DailyRecords", "Debts"],
+    "recordIds": [1, 5, 12]
+}
+```
+
+Implementation:
+```
+csharp
+// PC B - After saving
+var signal = new ChangeSignal
+{
+    Timestamp = DateTime.UtcNow,
+    ChangedBy = Environment.MachineName,
+    Changes = new[] { "DailyRecords" }
+};
+await File.WriteAllTextAsync(
+    Path.Combine(OneDriveFolder, "changes_available.signal"),
+    JsonSerializer.Serialize(signal)
+);
+
+// PC A - Watch for signal
+_watcher = new FileSystemWatcher
+{
+    Filter = "changes_available.signal",
+    EnableRaisingEvents = true
+};
+_watcher.Created += async (s, e) => await HandleChangeSignalAsync();
+```
+
+OPTION B: SQLite Notification Table (database-driven)
+-----------------------------------------------------
+Use a notifications table that all PCs can poll:
+
+```sql
+CREATE TABLE IF NOT EXISTS ChangeNotifications (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TableName TEXT NOT NULL,
+    RecordId INTEGER,
+    ChangeType TEXT NOT NULL,  -- INSERT, UPDATE, DELETE
+    ChangedAtUtc TEXT NOT NULL,
+    ChangedByPc TEXT NOT NULL,
+    ProcessedByPc TEXT  -- Which PC has processed this
+);
+```
+
+```
+csharp
+// PC B - After save
+await ctx.Database.ExecuteSqlRawAsync(@"
+    INSERT INTO ChangeNotifications 
+    (TableName, RecordId, ChangeType, ChangedAtUtc, ChangedByPc)
+    VALUES ('DailyRecords', 123, 'UPDATE', datetime('now'), @pcName)
+", new SqliteParameter("@pcName", Environment.MachineName));
+
+// PC A - Poll for changes
+public async Task<List<ChangeNotification>> GetUnprocessedChangesAsync(string pcName)
+{
+    return await ctx.ChangeNotifications
+        .Where(n => n.ProcessedByPc != pcName)
+        .OrderByDescending(n => n.ChangedAtUtc)
+        .Take(10)
+        .ToListAsync();
+}
+```
+
+OPTION C: Distributed Cache/In-Memory Data Grid (most robust)
+--------------------------------------------------------------
+Use a lightweight distributed cache like:
+- LiteDB (embedded, file-based)
+- Redis (requires server)
+- Or simple TCP-based signaling
+
+For TeleCity, Option A or B is recommended due to simplicity.
+
+Pros:
+- Real-time or near-real-time updates
+- Can show WHO made changes
+- Can specify WHAT changed
+
+Cons:
+- More complex to implement
+- Requires cleanup of old signals
+
+Recommendation: IMPLEMENT OPTION A (File Signal) - Best balance of complexity and functionality
+
+--------------------------------------------------------------------------------
+
+CATEGORY 4: CONFLICT PREVENTION (Prevents Data Loss)
+=====================================================
+
+Description:
+When PC A tries to edit a record that PC B is currently viewing/editing,
+warn the user or prevent the edit.
+
+Implementation:
+
+1. Add "CurrentlyViewing" tracking:
+```
+sql
+CREATE TABLE IF NOT EXISTS ActiveSessions (
+    SessionId TEXT PRIMARY KEY,
+    PcName TEXT NOT NULL,
+    TableName TEXT NOT NULL,
+    RecordId INTEGER,
+    StartedAtUtc TEXT NOT NULL,
+    LastHeartbeatUtc TEXT NOT NULL
+);
+```
+
+2. On view load, register viewing:
+```
+csharp
+await _sessionService.RegisterViewingAsync("DailyRecords", recordId);
+```
+
+3. On save, check for conflicts:
+```
+csharp
+var viewers = await _sessionService.GetViewersAsync("DailyRecords", recordId);
+if (viewers.Any(v => v != Environment.MachineName))
+{
+    var result = MessageBox.Show(
+        $"PC '{viewers.First()}' viewing this record. Save anyway?",
+        "Conflict Warning",
+        MessageBoxButton.YesNo);
+    if (result == MessageBoxResult.No) return;
+}
+```
+
+4. Heartbeat cleanup:
+```
+csharp
+// Remove stale sessions every 5 minutes
+await _sessionService.CleanupStaleSessionsAsync(TimeSpan.FromMinutes(5));
+```
+
+Pros:
+- Prevents overwriting others' work
+- Shows who is viewing what
+
+Cons:
+- Adds complexity
+- Requires cleanup mechanism
+
+Recommendation: IMPLEMENT IF USER CONFLICTS ARE FREQUENT
+
+--------------------------------------------------------------------------------
+
+CATEGORY 5: OPTIMISTIC CONCURRENCY (For Record-Level Locking)
+=============================================================
+
+Description:
+Add a RowVersion/LastModified timestamp to detect concurrent edits.
+
+Implementation:
+
+1. Add timestamp to entities:
+```
+csharp
+public class DailyRecord
+{
+    public DateTime RowVersion { get; set; }  // Concurrency token
+}
+```
+
+2. In DbContext:
+```
+csharp
+m.Entity<DailyRecord>(e =>
+{
+    e.Property(x => x.RowVersion).IsRowVersion();
+});
+```
+
+3. On save, check for conflicts:
+```
+csharp
+try
+{
+    await ctx.SaveChangesAsync();
+}
+catch (DbUpdateConcurrencyException ex)
+{
+    // Handle conflict - show user the differences
+    var clientEntry = ex.Entries.First();
+    var databaseValues = await clientEntry.GetDatabaseValuesAsync();
+    
+    MessageBox.Show("Data was modified by another user. Please refresh and try again.");
+}
+```
+
+Pros:
+- Built-in EF Core support
+- Automatic conflict detection
+
+Cons:
+- Requires catching exceptions
+- User loses their edit
+
+Recommendation: IMPLEMENT - Adds safety without much complexity
+
+================================================================================
+RECOMMENDED IMPLEMENTATION ROADMAP
+================================================================================
+
+PHASE 1: Quick Wins (Same Day)
+-------------------------------
+1. ✓ Already done: WAL mode for concurrent reads
+2. ✓ Already done: File lock for write protection
+3. ADD: Auto-refresh button on all views
+4. ADD: "Last updated" timestamp display on views
+5. ADD: Manual refresh keyboard shortcut (F5)
+
+PHASE 2: File System Watcher (1-2 Days)
+----------------------------------------
+1. Implement FileSystemWatcher in base ViewModel
+2. Trigger refresh when database changes detected
+3. Add toast notification: "Daten wurden aktualisiert"
+
+PHASE 3: Change Notification (2-3 Days)
+---------------------------------------
+1. Implement file-based signal system (Option A above)
+2. Track which tables changed
+3. Show notification with change details
+4. Auto-refresh affected views only
+
+PHASE 4: Advanced Features (As Needed)
+--------------------------------------
+1. Conflict prevention (Category 4)
+2. Optimistic concurrency (Category 5)
+3. Distributed cache/in-memory (Option C)
+
+================================================================================
+SPECIFIC CODE SUGGESTIONS
+================================================================================
+
+SUGGESTION 1: Add Auto-Refresh to All ViewModels
+-------------------------------------------------
+
+Create a base class with refresh capability:
+
+```
+csharp
+public abstract class RefreshableViewModel : ObservableObject
+{
+    private FileSystemWatcher? _watcher;
+    protected DateTime _lastRefresh = DateTime.MinValue;
+    
+    public void InitializeWatcher(string dbFolder)
+    {
+        _watcher = new FileSystemWatcher
+        {
+            Path = dbFolder,
+            Filter = "telecity.db",
+            NotifyFilter = NotifyFilters.LastWrite
+        };
+        _watcher.Changed += async (s, e) => await OnDatabaseChangedAsync();
+    }
+    
+    protected virtual async Task OnDatabaseChangedAsync()
+    {
+        // Debounce - wait for file to be released
+        await Task.Delay(1000);
+        
+        // Don't refresh if we just saved
+        if ((DateTime.Now - _lastRefresh).TotalSeconds > 2)
+        {
+            await RefreshDataAsync();
+            _lastRefresh = DateTime.Now;
+        }
+    }
+    
+    public abstract Task RefreshDataAsync();
+}
+```
+
+Then inherit from this class in all ViewModels.
+
+--------------------------------------------------------------------------------
+
+SUGGESTION 2: Add "Data Changed" Notification UI
+--------------------------------------------------
+
+Add a banner that appears when data changes:
+
+```
+xaml
+<!-- In MainWindow.xaml -->
+<Border x:Name="DataChangedBanner" 
+        Background="#FFF3E0" 
+        Visibility="Collapsed"
+        MouseLeftButtonDown="DataChangedBanner_Click">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+        <TextBlock Text="🔄" Margin="0,0,8,0"/>
+        <TextBlock Text="Daten wurden auf einem anderen PC geändert. Klicken zum Aktualisieren."
+                   Foreground="#E65100" FontWeight="SemiBold"/>
+    </StackPanel>
+</Border>
+```
+
+```
+csharp
+private void DataChangedBanner_Click(object sender, MouseButtonEventArgs e)
+{
+    DataChangedBanner.Visibility = Visibility.Collapsed;
+    // Navigate to current view to trigger refresh
+    NavigateTo(_currentView);
+}
+```
+
+--------------------------------------------------------------------------------
+
+SUGGESTION 3: Real-Time Status Display
+---------------------------------------
+
+Show connection status in status bar:
+
+```
+xaml
+<!-- In MainWindow.xaml status bar -->
+<StatusBarItem>
+    <StackPanel Orientation="Horizontal">
+        <Ellipse Width="10" Height="10" x:Name="SyncIndicator" Fill="Green"/>
+        <TextBlock x:Name="SyncStatusText" Text="Verbunden" Margin="5,0,0,0"/>
+    </StackPanel>
+</StatusBarItem>
+```
+
+```
+csharp
+private async Task UpdateSyncStatusAsync()
+{
+    var lastSync = await GetLastOneDriveSyncTimeAsync();
+    var diff = DateTime.Now - lastSync;
+    
+    if (diff.TotalMinutes < 1)
+    {
+        SyncIndicator.Fill = Brushes.Green;
+        SyncStatusText.Text = "Synchronisiert";
+    }
+    else if (diff.TotalMinutes < 5)
+    {
+        SyncIndicator.Fill = Brushes.Orange;
+        SyncStatusText.Text = "Synchronisierung verzögert";
+    }
+    else
+    {
+        SyncIndicator.Fill = Brushes.Red;
+        SyncStatusText.Text = "Nicht synchronisiert!";
+    }
+}
+```
+
+--------------------------------------------------------------------------------
+
+SUGGESTION 4: Disable Edit While Another User Edits
+----------------------------------------------------
+
+Check for active editors before allowing edit:
+
+```
+csharp
+public async Task<bool> CanEditRecordAsync(string tableName, int recordId)
+{
+    var editingUsers = await GetActiveEditorsAsync(tableName, recordId);
+    
+    if (editingUsers.Any(u => u != Environment.MachineName))
+    {
+        MessageBox.Show(
+            $"Datensatz wird gerade bearbeitet von: {string.Join(", ", editingUsers)}\n" +
+            "Bitte warten Sie, bis die Bearbeitung abgeschlossen ist.",
+            "In Bearbeitung",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+        return false;
+    }
+    
+    // Register as editing
+    await RegisterEditorAsync(tableName, recordId);
+    return true;
+}
+```
+
+--------------------------------------------------------------------------------
+
+SUGGESTION 5: Smart Refresh on View Activation
+----------------------------------------------
+
+Always refresh data when view becomes visible:
+
+```
+csharp
+// In MainWindow.xaml.cs
+private void NavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+{
+    if (args.SelectedItem is NavigationViewItem item)
+    {
+        var tag = item.Tag?.ToString();
+        
+        // Always refresh when navigating to a view
+        if (_currentViewModel is IAsyncLoadable loadable)
+        {
+            _ = loadable.LoadAsync();
+        }
+    }
+}
+```
+
+Also add manual refresh:
+
+```
+csharp
+// Add to all ViewModels
+[RelayCommand]
+private async Task RefreshCommand()
+{
+    await RefreshDataAsync();
+    _lastRefresh = DateTime.Now;
+}
+
+// Add keyboard shortcut
+InputBindings.Add(new KeyBinding(RefreshCommand, Key.F5, ModifierKeys.None));
+```
+
+================================================================================
+SUMMARY OF RECOMMENDATIONS
+================================================================================
+
+Priority Order:
+
+1. IMMEDIATE: Add "Last updated" timestamp to all views
+   - Users know if data might be stale
+   
+2. IMMEDIATE: Add F5 refresh shortcut to all views
+   - Quick manual refresh
+   
+3. THIS WEEK: Implement FileSystemWatcher auto-refresh
+   - Automatic detection of changes
+   - ~1-2 days implementation
+   
+4. THIS MONTH: Implement file-based change notification
+   - Shows WHAT changed and WHO changed it
+   - ~2-3 days implementation
+   
+5. AS NEEDED: Add conflict prevention
+   - If users frequently edit same records
+   - ~2 days implementation
+
+Expected Outcome After Implementation:
+- PC A viewing data will see updates within ~2-5 seconds of PC B saving
+- Users will see notification when data changes
+- Manual refresh always available via F5
+- No data loss from concurrent edits
+
+================================================================================
+END OF SUGGESTIONS
+================================================================================

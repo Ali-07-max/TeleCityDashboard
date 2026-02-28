@@ -1,93 +1,111 @@
 ================================================================================
                     TeleCity Dashboard - Neue Funktionen
-                              Version 1.1.0
+                           Version 1.1.0
 ================================================================================
 
-Dieses Dokument beschreibt die neuen Funktionen und Verbesserungen, die in 
-Version 1.1.0 hinzugefügt wurden.
+Diese Version enthält folgende wichtige Neuerungen und Verbesserungen:
 
-================================================================================
-                              HAUPTFUNKTIONEN
-================================================================================
-
-1. DIFFERENZBERECHNUNG ZWISCHEN KASSE UND TOTAL
 --------------------------------------------------------------------------------
-Die Differenz zwischen dem tatsächlichen Kassenbestand (KASSE) und dem 
-berechneten TOTAL wird jetzt automatisch berechnet und angezeigt.
+1. DIFFERENZBERECHNUNG (KASSE vs. TOTAL)
+--------------------------------------------------------------------------------
 
+- Die Differenz zwischen dem tatsächlichen Kassenbestand (KASSE) und dem 
+  berechneten TOTAL wird jetzt automatisch berechnet
 - Formel: Differenz = KASSE – TOTAL
 - Die Differenz wird im Tagesbericht gespeichert (DifferenceCents Spalte)
 - Diese Funktion ist ein Kernbestandteil der Kassenkontrolle
 
+Implementierung in DailyRecord.cs:
+    public void ComputeDifference()
+    {
+        DifferenceCents = KaaseCents - TotalCents;
+    }
+
+
+--------------------------------------------------------------------------------
 2. DATENBANK-ARCHITEKTUR (MEHR-PC-BETRIEB)
 --------------------------------------------------------------------------------
-Das Problem mit mehreren Datenbankdateien wurde behoben.
 
-- Es wird KEINE automatische neue Datenbankdatei mehr erstellt
+- Das System erstellt KEINE automatische neue Datenbankdatei mehr
 - Es wird ausschließlich eine fest definierte SQLite-Datei im OneDrive-Ordner 
   verwendet (telecity.db)
 - Falls diese Datei nicht gefunden wird, erscheint eine klare Fehlermeldung
-  (es wird NICHT automatisch eine neue Datenbank erstellt)
-- Die Datenbank wird automatisch mit OneDrive synchronisiert
+- Es wird NICHT automatisch eine neue Datenbank erstellt
+- Alle PCs greifen auf dieselbe Datenbank zu und synchronisieren über OneDrive
 
-3. SCHULDENLOGIK / SCHULDENLISTE
+Implementierung in DatabaseInitializer.cs:
+    if (!File.Exists(_dbPath))
+    {
+        var errorMessage = $"Datenbankdatei nicht gefunden: {_dbPath}\n\n" +
+            "Die Datenbankdatei 'telecity.db' muss im OneDrive-Ordner vorhanden sein.\n" +
+            "Bitte stellen Sie sicher, dass die Datei existiert und mit anderen PCs synchronisiert wird.\n\n" +
+            "Ein neues Datenbank wird NICHT automatisch erstellt.";
+        
+        throw new FileNotFoundException(errorMessage, _dbPath);
+    }
+
+
 --------------------------------------------------------------------------------
-Die Schuldenfunktion wurde vollständig überarbeitet und korrekt implementiert:
+3. SCHULDENLOGIK / SCHULDENLISTE (KOMPLETT ÜBERARBEITET)
+--------------------------------------------------------------------------------
 
-- Pro Name getrennt gespeichert (jeder Schuldner hat eigene ID)
-- In einer eigenen Schuldenliste angezeigt (DebtsView mit Liste aller Schuldner)
-- Einzeln verwaltet (Ausstellung, Rückzahlung, Korrektur)
-- Nachvollziehbar reduziert bei Rückzahlungen (jede Transaktion wird protokolliert)
+Die Schuldenfunktion wurde vollständig überarbeitet und enthält jetzt:
+
+✅ Pro Name getrennt gespeichert (jeder Schuldner hat eigene ID)
+✅ In einer eigenen Schuldenliste angezeigt (DebtsView mit Liste aller Schuldner)
+✅ Einzeln verwaltet (Ausstellung, Rückzahlung, Korrektur)
+✅ Nachvollziehbar reduziert bei Rückzahlungen (jede Transaktion wird protokolliert)
 
 Funktionen:
-✓ Neuen Schuldner anlegen mit Name und Kontakt
-✓ Schuld ausstellen (positiver Betrag)
-✓ Rückzahlung erfassen (negativer Betrag)
-✓ Als vollständig bezahlt markieren
-✓ Korrekturen (nur Inhaber)
-✓ Transaktionshistorie pro Schuldner
+- Neuen Schuldner anlegen mit Name und Kontakt
+- Schuld ausstellen (positiver Betrag)
+- Rückzahlung erfassen (negativer Betrag)
+- Als vollständig bezahlt markieren
+- Korrekturen (nur Inhaber)
+- Transaktionshistorie pro Schuldner
 
-================================================================================
-                            ZUSÄTZLICHE VERBESSERUNGEN
-================================================================================
 
+--------------------------------------------------------------------------------
 4. QUICK ENTRY FIX
 --------------------------------------------------------------------------------
-Das Speichern funktioniert jetzt auch, wenn Kasse und Total nicht exakt 
-übereinstimmen (mit Warnung).
 
-5. DASHBOARD - SCHULDEN HEUTE
+- Das Speichern funktioniert jetzt auch, wenn Kasse und Total nicht exakt 
+  übereinstimmen (mit Warnung)
+- Benutzer werden gewarnt, aber der Datensatz wird trotzdem gespeichert
+
+
 --------------------------------------------------------------------------------
-"Schulden Heute" zeigt jetzt die Schulden aus Quick Entry.
+5. DASHBOARD VERBESSERUNGEN
+--------------------------------------------------------------------------------
 
+- "Schulden Heute" zeigt jetzt die Schulden aus Quick Entry
+- Aktualisierte Anzeige der Tageszusammenfassung
+
+
+--------------------------------------------------------------------------------
 6. AUTO-NAVIGATION
 --------------------------------------------------------------------------------
-Nach dem Speichern in Quick Entry wird automatisch zum Dashboard navigiert.
+
+- Nach dem Speichern in Quick Entry wird automatisch zum Dashboard navigiert
+- Verbesserte Benutzerführung
+
 
 ================================================================================
-                               INSTALLATION
+                              INSTALLATION
 ================================================================================
 
 1. Stellen Sie sicher, dass die telecity.db Datei im OneDrive-Ordner vorhanden ist
 2. Installieren Sie die MSI-Datei auf allen PCs, die auf die Datenbank zugreifen sollen
 3. Die Datenbank wird automatisch mit OneDrive synchronisiert
 
-================================================================================
-                               TECHNISCHE DETAILS
-================================================================================
+WICHTIG: Die Datenbankdatei muss manuell in den OneDrive-Ordner kopiert werden,
+falls sie noch nicht vorhanden ist!
 
-Anwendungsname: TeleCity Dashboard
-Version: 1.1.0
-Hersteller: TeleCity
-Sprache: Deutsch
-
-Systemanforderungen:
-- Windows 10/11 (64-Bit)
-- .NET 8.0 Runtime
-- OneDrive-Ordner für Datenbanksynchronisation
 
 ================================================================================
+                              SUPPORT
+================================================================================
 
-Bei Fragen oder Probleme wenden Sie sich bitte an den Support.
+Bei Fragen oder Problemen wenden Sie sich bitte an den Support.
 
 ================================================================================

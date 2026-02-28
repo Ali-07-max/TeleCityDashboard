@@ -358,6 +358,9 @@ public partial class QuickEntryViewModel : ObservableObject, IAsyncLoadable
             IsExistingRecord = true;
             SaveButtonText   = "💾  Aktualisieren";
             SaveSucceeded?.Invoke();
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (TimeoutException)
         {

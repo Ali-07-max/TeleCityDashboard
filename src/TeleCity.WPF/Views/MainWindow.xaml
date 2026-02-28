@@ -90,6 +90,29 @@
             </DockPanel>
         </Border>
 
+        <!-- ── Data Changed Notification Banner ───────────────────────────── -->
+        <Border Grid.Column="1" 
+                x:Name="DataChangedBanner"
+                Background="#FFF3E0" 
+                BorderBrush="#FFB74D"
+                BorderThickness="1"
+                CornerRadius="4"
+                Margin="16,0,16,0"
+                VerticalAlignment="Top"
+                Visibility="Collapsed"
+                Cursor="Hand"
+                MouseLeftButtonDown="OnDataChangedBannerClick">
+            <Border.Effect>
+                <DropShadowEffect ShadowDepth="2" BlurRadius="8" Opacity="0.3"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="12,8">
+                <TextBlock Text="🔄" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                <TextBlock Text="Daten wurden auf einem anderen PC geändert. Klicken zum Aktualisieren."
+                           Foreground="#E65100" FontWeight="SemiBold" FontSize="13"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
         <!-- ── Content Area ───────────────────────────────────────────────── -->
         <ContentControl Grid.Column="1" x:Name="MainContent"
                         Margin="16" VerticalAlignment="Stretch"/>

@@ -77,6 +77,9 @@ public partial class FundsViewModel : ObservableObject, IAsyncLoadable
             ShowAccountForm = false;
             await LoadAccountsAsync();
             StatusMessage = "✅ Konto angelegt.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
         finally { IsBusy = false; }
@@ -115,6 +118,9 @@ public partial class FundsViewModel : ObservableObject, IAsyncLoadable
             await LoadAccountsAsync();
             await LoadHistoryAsync(SelectedAccount);
             StatusMessage = "✅ Buchung gespeichert.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (TimeoutException) { StatusMessage = "❌ DB-Sperre. Bitte kurz warten."; }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }

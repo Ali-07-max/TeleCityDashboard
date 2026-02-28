@@ -9,6 +9,8 @@ namespace TeleCity.WPF.Views;
 
 public partial class MainWindow : Window
 {
+    private DatabaseWatcherService? _dbWatcher;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -34,7 +36,74 @@ public partial class MainWindow : Window
         if (App.Session.DatabaseCorrupted)
             CorruptionBanner.Visibility = Visibility.Visible;
 
+        // Initialize database watcher for multi-PC synchronization
+        InitializeDatabaseWatcher();
+
         NavigateToPage("Dashboard");
+    }
+
+    /// <summary>
+    /// Initialize the FileSystemWatcher to monitor database changes from other PCs.
+    /// </summary>
+    private void InitializeDatabaseWatcher()
+    {
+        try
+        {
+            var dbPath = App.Session.DbPath;
+            if (string.IsNullOrEmpty(dbPath))
+            {
+                System.Diagnostics.Debug.WriteLine("[MainWindow] No database path configured");
+                return;
+            }
+
+            _dbWatcher = App.Services.GetRequiredService<DatabaseWatcherService>();
+            _dbWatcher.DatabaseChanged += OnDatabaseChanged;
+            _dbWatcher.StartWatching(dbPath);
+
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Database watcher started for: {dbPath}");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Failed to initialize database watcher: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Called when database changes are detected (from another PC).
+    /// </summary>
+    private void OnDatabaseChanged(object? sender, EventArgs e)
+    {
+        // Show the data changed notification banner
+        Dispatcher.InvokeAsync(() =>
+        {
+            DataChangedBanner.Visibility = Visibility.Visible;
+            
+            // Auto-hide after 10 seconds
+            _ = Task.Delay(10000).ContinueWith(_ =>
+            {
+                Dispatcher.InvokeAsync(() => DataChangedBanner.Visibility = Visibility.Collapsed);
+            });
+        });
+    }
+
+    /// <summary>
+    /// Handle click on the data changed notification banner - refresh the current view.
+    /// </summary>
+    private void OnDataChangedBannerClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        // Hide banner
+        DataChangedBanner.Visibility = Visibility.Collapsed;
+
+        // Refresh current page
+        NavigateToPage(_lastPage);
+    }
+
+    /// <summary>
+    /// Record that data was saved locally (to prevent self-triggered refresh).
+    /// </summary>
+    public void RecordLocalChange()
+    {
+        _dbWatcher?.RecordLocalChange();
     }
 
     private void OnNavClick(object sender, RoutedEventArgs e)

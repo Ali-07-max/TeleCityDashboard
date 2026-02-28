@@ -141,6 +141,9 @@ public partial class ImportViewModel : ObservableObject
         PreviewRows.Clear();
         HasPreview = false;
         IsBusy     = false;
+
+        // Record local change to prevent self-triggered refresh (multi-PC sync)
+        App.MainWindowInstance?.RecordLocalChange();
     }
 
     // ── Excel parser ──────────────────────────────────────────────────────────

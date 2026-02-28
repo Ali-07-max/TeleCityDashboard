@@ -92,6 +92,9 @@ public partial class DebtsViewModel : ObservableObject, IAsyncLoadable
             ShowDebtorForm = false;
             await LoadDebtorsAsync();
             StatusMessage = "✅ Schuldner angelegt.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
         finally { IsBusy = false; }
@@ -139,6 +142,9 @@ public partial class DebtsViewModel : ObservableObject, IAsyncLoadable
             // Refresh selected debtor
             SelectedDebtor = Debtors.FirstOrDefault(d => d.DebtorId == SelectedDebtor.DebtorId);
             StatusMessage = "✅ Schuldner aktualisiert.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (TimeoutException) { StatusMessage = "❌ DB-Sperre. Bitte kurz warten."; }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }
@@ -192,6 +198,9 @@ public partial class DebtsViewModel : ObservableObject, IAsyncLoadable
                 SelectedDebtor = refreshed;
             }
             StatusMessage = "✅ Buchung gespeichert.";
+
+            // Record local change to prevent self-triggered refresh (multi-PC sync)
+            App.MainWindowInstance?.RecordLocalChange();
         }
         catch (TimeoutException) { StatusMessage = "❌ DB-Sperre. Bitte kurz warten."; }
         catch (Exception ex) { StatusMessage = $"❌ {ex.Message}"; }

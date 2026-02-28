@@ -13,6 +13,18 @@ public class SessionContext
 
     public int CurrentUserId => CurrentUser?.UserId ?? 0;
     public string CurrentRole => CurrentUser?.Role.ToString() ?? string.Empty;
+
+    /// <summary>
+    /// Timestamp of the last data refresh (to avoid self-triggered refreshes).
+    /// </summary>
+    public DateTime LastRefresh { get; set; } = DateTime.MinValue;
+
+    /// <summary>
+    /// Folder containing the database file.
+    /// </summary>
+    public string DatabaseFolder => string.IsNullOrEmpty(DbPath) 
+        ? string.Empty 
+        : System.IO.Path.GetDirectoryName(DbPath) ?? string.Empty;
 }
 
 /// <summary>ViewModels that need async loading on navigation implement this.</summary>

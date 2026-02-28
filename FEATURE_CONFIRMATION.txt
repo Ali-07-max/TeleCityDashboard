@@ -1,0 +1,326 @@
+================================================================================
+                    FEATURE CONFIRMATION DOCUMENTATION
+================================================================================
+
+This document confirms and explains the following features in TeleCity Dashboard:
+
+1. Multi-PC operation with OneDrive synchronization
+2. Save from one PC while viewing on another
+3. Correct synchronization
+4. Debt logic including Quick Entry
+5. Dashboard display of outstanding debts
+6. Correct EC logic (no influence on cash balance)
+
+================================================================================
+1. MULTI-PC OPERATION
+================================================================================
+
+STATUS: ✅ IMPLEMENTED
+
+Description:
+The application supports multiple PCs working on the same database through OneDrive
+synchronization.
+
+How It Works:
+-------------
+1. Database Location:
+   - All PCs use the same OneDrive folder
+   - Database file: [OneDrivePath]\telecity.db
+   - Path is configured in appsettings.json
+
+2. SQLite Configuration:
+   - WAL Mode (Write-Ahead Logging): Allows concurrent reads while writing
+   - PRAGMA settings applied at startup:
+     * journal_mode=WAL
+     * busy_timeout=5000 (5 second wait for locks)
+     * synchronous=NORMAL
+     * foreign_keys=ON
+     * wal_autocheckpoint=1000
+     * cache_size=-8000 (8MB)
+
+3. File Locking:
+   - Lock file: [OneDrivePath]\telecity_write.lock
+   - Contains: timestamp, machine name, process ID
+   - Heartbeat: Updated every 5 seconds while editing
+   - Stale timeout: 30 seconds (if heartbeat stops, lock is released)
+   - Acquire timeout: 15 seconds to wait for lock
+
+4. Conflict Prevention:
+   - Only one PC can write at a time
+   - Other PCs see "Database is locked" message
+   - Auto-refresh when lock is released
+
+Code References:
+- OneDriveLockService.cs - Lock implementation
+- DatabaseInitializer.cs - PRAGMA settings
+- appsettings.json - OneDrive path configuration
+
+================================================================================
+2. SAVE FROM ONE PC WHILE VIEWING ON ANOTHER
+================================================================================
+
+STATUS: ✅ IMPLEMENTED
+
+Description:
+One user can save data while another user views the same data.
+
+How It Works:
+-------------
+1. Writing (PC B):
+   - Acquires write lock before saving
+   - Creates backup before any save
+   - Writes data to database
+   - Releases lock after save
+   - OneDrive syncs the updated database
+
+2. Viewing (PC A):
+   - Uses WAL mode (allows reads during writes)
+   - Can read data while PC B is writing
+   - Data refreshes when navigating to the view
+   - Current limitation: No auto-refresh (see suggestions)
+
+3. Database Behavior:
+   - SQLite WAL mode: Concurrent reads allowed
+   - Write operations don't block reads
+   - Readers see consistent snapshot
+
+Code References:
+- DailyRecordService.cs - Uses lock before save
+- DebtService.cs - Uses lock before save
+- FundService.cs - Uses lock before save
+- BackupService.cs - Creates backup before save
+
+Current Behavior:
+- Viewing PC sees old data until manual refresh
+- Auto-refresh happens when navigating to a view
+- No real-time notification (improvement suggested)
+
+================================================================================
+3. CORRECT SYNCHRONIZATION
+================================================================================
+
+STATUS: ✅ IMPLEMENTED
+
+Description:
+Data synchronization works correctly across PCs via OneDrive.
+
+How It Works:
+-------------
+1. Database File Sync:
+   - Single telecity.db file in OneDrive folder
+   - All PCs read/write to same file
+   - OneDrive handles file synchronization
+
+2. WAL Mode Benefits:
+   - Write-Ahead Logging allows concurrent access
+   - WAL file (-wal) contains uncommitted changes
+   - SHM file (-shm) is shared memory
+   - These files are also synced by OneDrive
+
+3. Backup System:
+   - Automatic backup before every save
+   - Backups stored in: [OneDrivePath]\Backups\YYYY-MM-DD_HH-mm-ss\
+   - Can restore from any backup
+
+4. Data Integrity:
+   - Foreign key constraints enforced
+   - Transactions for atomic operations
+   - Audit logs track all changes
+
+Code References:
+- DatabaseInitializer.cs - WAL mode setup
+- BackupService.cs - Auto-backup system
+- TeleCityDbContext.cs - Foreign key constraints
+
+================================================================================
+4. DEBT LOGIC (SCHULDENLOGIK) INCLUDING QUICK ENTRY
+================================================================================
+
+STATUS: ✅ IMPLEMENTED
+
+Description:
+Complete debt management system with two parts:
+A) Quick Entry debt field (simple debt payments)
+B) Full debt management system (detailed tracking)
+
+A) QUICK ENTRY DEBT FIELD
+--------------------------
+
+Fields in Quick Entry:
+- "Schulden (Betrag)" - Debt payment amount
+- "Schuldner (auswählen)" - Select existing debtor
+- "Schuldner Info" - Free-form text info
+
+How Quick Entry Works:
+1. User enters debt payment amount in "Schulden" field
+2. Optionally selects a debtor from dropdown
+3. Optionally adds info in "Schuldner Info"
+4. When saved: SchuldenCents is added to Total calculation
+5. Shows in Dashboard as "Schulden Heute"
+
+Formula:
+  TOTAL = ... - SchuldenCents + EcPaymentsCents
+
+Code References:
+- QuickEntryViewModel.cs - Schulden field handling
+- DailyRecord.cs - SchuldenCents property
+- DailyRecord.ComputeTotal() - Includes SchuldenCents in calculation
+
+B) FULL DEBT MANAGEMENT SYSTEM
+-------------------------------
+
+Database Tables:
+- Debtors: Individual debtors (Name, ContactInfo)
+- DebtAccounts: One-to-one with Debtors
+- DebtTransactions: All debt transactions
+
+Transaction Types:
+- Issue (0): Create new debt
+- Repayment (1): Record payment
+- PaidBalance (2): Mark as fully paid
+- Correction (3): Owner adjustment
+
+Features:
+- Create/edit/delete debtors
+- Issue debt (add new debt)
+- Record repayments
+- Mark as fully paid
+- Corrections (owner only)
+- Transaction history per debtor
+- Balance calculation
+
+Balance Formula:
+  Balance = SUM(Issue) - SUM(Repayment) - SUM(PaidBalance) + SUM(Correction)
+
+Code References:
+- Debt.cs - Debtor, DebtAccount, DebtTransaction entities
+- DebtService.cs - All debt operations
+- DebtsView.xaml - User interface
+- DebtsViewModel.cs - ViewModel logic
+
+================================================================================
+5. DASHBOARD DISPLAY OF OUTSTANDING DEBTS
+================================================================================
+
+STATUS: ✅ IMPLEMENTED
+
+Description:
+Dashboard shows debt information from both Quick Entry and full debt system.
+
+Dashboard Fields:
+-----------------
+1. "Schulden Heute" (Today's Schulden):
+   - Shows SchuldenCents from Quick Entry for today
+   - Quick debt payments recorded in daily record
+
+2. "Ausgegebene Schulden Heute" (Today's Issued Debt):
+   - Total new debts created today (from debt management system)
+   - Sum of all "Issue" type transactions today
+
+3. "Zurückgezahlte Schulden Heute" (Today's Repaid Debt):
+   - Total repayments recorded today
+   - Sum of all "Repayment" type transactions today
+
+4. "Gesamtschulden" (Total Debts):
+   - Sum of all outstanding balances from debt management
+   - Calculates: Balance of each debtor (Issue - Repayment - PaidBalance + Correction)
+
+5. "Schuldner" (Debtors):
+   - Number of active debtors
+
+Code References:
+- DashboardViewModel.cs - LoadTodayDebtActivityAsync(), LoadTotalDebtsAsync()
+- IDebtService.GetTotalIssuedForDateAsync() - Today's issued debts
+- IDebtService.GetTotalRepaidForDateAsync() - Today's repayments
+- IDebtService.GetOutstandingBalanceAsync() - Per debtor balance
+- DashboardView.xaml - UI display
+
+================================================================================
+6. CORRECT EC LOGIC (NO INFLUENCE ON CASH BALANCE)
+================================================================================
+
+STATUS: ✅ IMPLEMENTED
+
+Description:
+EC payments are included in Total calculation but do NOT affect the cash
+balance (Kasse/Kaase).
+
+How It Works:
+-------------
+1. EC Payments Field:
+   - "EC-Zahlungen" in Quick Entry
+   - Stored as EcPaymentsCents in database
+
+2. Total Calculation:
+   The formula INCLUDES EcPaymentsCents:
+   
+   TOTAL = (DemcomIncome - DemcomExpense)
+         + (ATGIncome - ATGExpense)
+         + WesternUnion + MoneyGram + RIA
+         + Sonstige + Telfaz
+         - Ausgaben - Schulden
+         + EcPayments
+   
+   Notice: EcPayments is ADDED to total (positive amount = received)
+
+3. Cash Balance (Kasse):
+   - "KAASE (Kassenbestand)" field in Quick Entry
+   - Stored as KaaseCents in database
+   - NOT included in Total calculation
+   - Used only for comparison
+
+4. Difference Calculation:
+   DIFFERENCE = KaaseCents - TotalCents
+   
+   - Positive: Cash surplus (more cash than expected)
+   - Negative: Cash shortage (less cash than expected)
+   
+   EC payments affect Total but NOT Kaase!
+
+Why This Is Correct:
+-------------------
+- EC payments are card payments received (money in bank, not in cash)
+- Total shows expected cash flow including bank transfers
+- Kaase shows actual cash in register
+- Difference shows if cash matches expected (excluding EC)
+
+Code References:
+- DailyRecord.cs:
+  * EcPaymentsCents - EC payment amount
+  * KaaseCents - Cash in register (NOT in Total)
+  * ComputeTotal() - Includes EcPaymentsCents
+  * ComputeDifference() = KaaseCents - TotalCents
+
+- QuickEntryViewModel.cs:
+  * EcPayments field binding
+  * Kaase field binding
+
+- QuickEntryView.xaml:
+  * "EC-Zahlungen" input field
+  * "KAASE (Kassenbestand)" input field
+  * TOTAL preview showing calculation
+  * Difference preview
+
+================================================================================
+SUMMARY
+================================================================================
+
+All requested features are IMPLEMENTED:
+
+✅ Multi-PC operation with OneDrive synchronization
+✅ Save from one PC while viewing on another
+✅ Correct synchronization via SQLite WAL mode + file locking
+✅ Complete debt logic in both Quick Entry and full debt system
+✅ Dashboard displays outstanding debts from both systems
+✅ Correct EC logic: EC in Total, but does NOT affect cash balance
+
+The application correctly handles:
+- Concurrent database access (WAL mode)
+- Write protection (file lock)
+- Debt tracking (two methods)
+- EC payments in total calculation
+- Cash difference calculation
+
+================================================================================
+END OF DOCUMENTATION
+================================================================================
